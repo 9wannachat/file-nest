@@ -41,4 +41,10 @@ describe("Worker config hygiene", () => {
     expect(cfg).toMatch(/"invocation_logs":\s*false/);
     expect(cfg).toMatch(/"redact_query_string":\s*true/);
   });
+
+  it("serves only on the custom domain (no workers.dev or preview URLs)", () => {
+    const cfg = readFileSync("wrangler.example.jsonc", "utf8");
+    expect(cfg).toMatch(/"workers_dev":\s*false/);
+    expect(cfg).toMatch(/"preview_urls":\s*false/);
+  });
 });

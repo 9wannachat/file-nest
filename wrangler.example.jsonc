@@ -8,6 +8,10 @@
   "name": "filenest",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-15",
+  // Serve only on APP_ORIGIN (custom domain). *.workers.dev and preview URLs
+  // would be extra origins that don't match APP_ORIGIN / OAuth redirects.
+  "workers_dev": false,
+  "preview_urls": false,
   // Invocation logs would record request URLs, i.e. /s/<share-token> paths and
   // OAuth ?code=&state=. Keep them off; app logs (console.*) are redacted.
   "observability": {
