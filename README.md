@@ -147,6 +147,16 @@ pnpm build
 pnpm exec wrangler deploy
 ```
 
+#### Deploying from Git (Cloudflare Workers Builds)
+
+`wrangler.jsonc` is git-ignored, so a Git-connected build would otherwise fall back to the template and its placeholder D1 id. Generate the config from build variables instead (Worker → Settings → Build):
+
+- Build command: `node scripts/write-wrangler-config.mjs && pnpm build`
+- Deploy command: `npx wrangler deploy`
+- Build variables: `D1_DATABASE_ID` and `APP_ORIGIN` (required); `WORKER_NAME` (must match the connected Worker's name), `CUSTOM_DOMAIN`, `BOOTSTRAP_ADMIN_EMAIL`, `GOOGLE_CLIENT_ID`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID`, `GITHUB_CLIENT_ID` and the numeric limits from step 1 (optional).
+
+The script refuses placeholder or malformed values and fails the build. Only put the public values listed above there; secrets still go in `wrangler secret put` (or the Worker's *Variables and Secrets*). Run `pnpm db:migrate:remote` yourself after a release adds migrations.
+
 ### 7. First sign-in
 
 Open `APP_ORIGIN`, sign in with `BOOTSTRAP_ADMIN_EMAIL`. That account becomes Admin **only if no Admin exists yet**. Then:
