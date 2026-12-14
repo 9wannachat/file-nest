@@ -2,16 +2,21 @@
 // CI / Cloudflare Workers Builds where the git-ignored wrangler.jsonc does not
 // exist and the template's placeholder D1 id would otherwise be deployed.
 //
-//   node scripts/write-wrangler-config.mjs [--force]
+//   node scripts/write-wrangler-config.mjs [--out <file.jsonc>] [--force]
+//
+// --out writes elsewhere (e.g. .wrangler/deploy.jsonc) so remote commands can
+// use `-c <file>` without touching the local-dev wrangler.jsonc, whose D1 id
+// also keys the local database state.
 //
 // Required: D1_DATABASE_ID, APP_ORIGIN
 // Optional: WORKER_NAME, CUSTOM_DOMAIN, BOOTSTRAP_ADMIN_EMAIL, GOOGLE_CLIENT_ID,
 //   MICROSOFT_CLIENT_ID, MICROSOFT_TENANT_ID, GITHUB_CLIENT_ID and the numeric
 //   limits listed in NUMERIC_VARS. Secrets never go here: use `wrangler secret put`.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
 
 const TEMPLATE = "wrangler.example.jsonc";
-const OUT = "wrangler.jsonc";
+const OUT = outPath(process.argv.slice(2));
 const NUMERIC_VARS = [
   "MAX_UPLOAD_BYTES",
   "MULTIPART_THRESHOLD_BYTES",
@@ -56,6 +61,12 @@ if (existsSync(OUT) && !process.argv.includes("--force")) {
 
 const config = parseJsonc(readFileSync(TEMPLATE, "utf8"));
 const vars = config.vars;
+// Wrangler resolves these relative to the config file, not the working directory.
+const outDir = dirname(resolve(OUT));
+const rebase = (p) => relative(outDir, resolve(p)).split("\\").join("/") || ".";
+config.main = rebase(config.main);
+config.$schema = rebase(config.$schema);
+for (const db of config.d1_databases) db.migrations_dir = rebase(db.migrations_dir);
 
 const dbId = env("D1_DATABASE_ID");
 if (!dbId) fail("D1_DATABASE_ID is required (from `wrangler d1 create filenest` or `wrangler d1 list`).");
@@ -111,6 +122,7 @@ if (errors.length) {
 const providers = ["GOOGLE_CLIENT_ID", "MICROSOFT_CLIENT_ID", "GITHUB_CLIENT_ID"].filter((k) => vars[k]);
 if (!providers.length) console.warn("warning: no OAuth client ID set; Google, Microsoft and GitHub sign-in will be off.");
 
+mkdirSync(outDir, { recursive: true });
 writeFileSync(OUT, `${JSON.stringify(config, null, 2)}\n`);
 // Print which keys were set, not their values.
 console.log(`wrote ${OUT} (worker "${config.name}", vars: ${Object.keys(vars).sort().join(", ")})`);
@@ -118,4 +130,15 @@ console.log(`wrote ${OUT} (worker "${config.name}", vars: ${Object.keys(vars).so
 function setOrDrop(key, value) {
   if (value) vars[key] = value;
   else delete vars[key];
+}
+
+function outPath(args) {
+  const i = args.findIndex((a) => a === "--out" || a.startsWith("--out="));
+  if (i === -1) return "wrangler.jsonc";
+  const value = args[i].startsWith("--out=") ? args[i].slice(6) : args[i + 1];
+  if (!value || !/\.jsonc?$/.test(value)) {
+    console.error("--out needs a .json or .jsonc file path.");
+    process.exit(1);
+  }
+  return value;
 }

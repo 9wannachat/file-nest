@@ -87,6 +87,16 @@ Put the returned `database_id` into `wrangler.jsonc`, then:
 pnpm db:migrate:remote
 ```
 
+If the same checkout also runs `pnpm dev`, keep `wrangler.jsonc` on the template's placeholder id instead: the local database is keyed by that id, so changing it starts local dev on an empty database. Write a separate deploy config (`.wrangler/` is git-ignored) and point remote commands at it:
+
+```bash
+D1_DATABASE_ID=<database_id> APP_ORIGIN=https://files.example.com node scripts/write-wrangler-config.mjs --out .wrangler/deploy.jsonc
+```
+
+```bash
+pnpm exec wrangler d1 migrations apply DB --remote -c .wrangler/deploy.jsonc
+```
+
 ### 3. Google OAuth
 
 1. Google Cloud Console → APIs & Services → OAuth consent screen: configure (External or Internal), scopes `openid`, `email`, `profile`.
@@ -155,7 +165,7 @@ pnpm exec wrangler deploy
 - Deploy command: `npx wrangler deploy`
 - Build variables: `D1_DATABASE_ID` and `APP_ORIGIN` (required); `WORKER_NAME` (must match the connected Worker's name), `CUSTOM_DOMAIN`, `BOOTSTRAP_ADMIN_EMAIL`, `GOOGLE_CLIENT_ID`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID`, `GITHUB_CLIENT_ID` and the numeric limits from step 1 (optional).
 
-The script refuses placeholder or malformed values and fails the build. Only put the public values listed above there; secrets still go in `wrangler secret put` (or the Worker's *Variables and Secrets*). Run `pnpm db:migrate:remote` yourself after a release adds migrations.
+The script refuses placeholder or malformed values and fails the build. Only put the public values listed above there; secrets still go in `wrangler secret put` (or the Worker's *Variables and Secrets*). Apply remote migrations yourself (step 2) after a release adds them.
 
 ### 7. First sign-in
 
