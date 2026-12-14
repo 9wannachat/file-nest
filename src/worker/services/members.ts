@@ -68,6 +68,8 @@ export async function resolveLogin(
     .where(and(eq(userIdentities.provider, id.provider), eq(userIdentities.subject, id.subject)))
     .get();
   if (linked) {
+    // Root signs in with email + password (+ TOTP) only; a linked provider is never a way in.
+    if (linked.u.isRoot) return { ok: false, reason: "not_invited" };
     const bySub = await liftExpiredBan(db, linked.u, now);
     if (bySub.status === "disabled") return { ok: false, reason: "disabled" };
     // The member's email (also their password-login name) is never rewritten by a
@@ -86,6 +88,7 @@ export async function resolveLogin(
 
   let byEmail = await db.select().from(users).where(eq(users.email, id.email)).get();
   if (byEmail) byEmail = await liftExpiredBan(db, byEmail, now);
+  if (byEmail?.isRoot) return { ok: false, reason: "not_invited" };
   if (byEmail) {
     const same = await db
       .select({ s: userIdentities.subject })
@@ -157,6 +160,7 @@ export function memberDto(u: User) {
     status: u.status,
     quotaBytes: u.quotaBytes,
     quotaUnlimited: u.quotaUnlimited,
+    isRoot: u.isRoot,
     createdAt: u.createdAt,
     lastLoginAt: u.lastLoginAt,
   };
@@ -223,6 +227,8 @@ function parseQuota(v: unknown): number {
   return n;
 }
 
+export const rootProtected = () => new HttpError(403, "root_protected", "The root account cannot be changed from here");
+
 export async function updateMember(
   db: Db,
   actor: User,
@@ -232,6 +238,8 @@ export async function updateMember(
 ) {
   const target = await db.select().from(users).where(eq(users.id, id)).get();
   if (!target) throw notFound();
+  // Root keeps its role and status; nobody can demote or disable it from the app.
+  if (target.isRoot && (patch.role !== undefined || patch.status !== undefined)) throw rootProtected();
   const next: Partial<User> = {};
   if (patch.role !== undefined) {
     if (patch.role !== "admin" && patch.role !== "member") throw badRequest("invalid_role");
@@ -274,6 +282,7 @@ export async function updateMember(
           losingAdmin
             ? sql`EXISTS (SELECT 1 FROM users o WHERE o.role = 'admin' AND o.status = 'active' AND o.id <> ${id})`
             : undefined,
+          next.role !== undefined || next.status !== undefined ? eq(users.isRoot, false) : undefined,
         ),
       ),
     auditInsert(db, now, actor.id, "member.update", "user", id, {

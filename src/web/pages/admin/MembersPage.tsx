@@ -106,6 +106,7 @@ export function MembersPage() {
                           <span className="truncate font-medium">{m.name ?? m.email}</span>
                           {statusBadge(m)}
                           {m.role === "admin" ? <Badge>{t("Admin")}</Badge> : null}
+                          {m.isRoot ? <Badge variant="outline">{t("Root")}</Badge> : null}
                         </span>
                         <span className="block truncate text-xs text-muted-foreground">{m.email}</span>
                       </span>

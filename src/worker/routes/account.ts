@@ -8,6 +8,7 @@ import { mfaChallenges, sessions, userIdentities, users } from "../db/schema.ts"
 import type { AppEnv } from "../env.ts";
 import { HttpError } from "../lib/errors.ts";
 import { requireRecentAuth, sessionOf } from "../auth/middleware.ts";
+import { createSession, revokeSession, setSessionCookie } from "../auth/session.ts";
 import {
   attemptKey,
   checkPassword,
@@ -53,12 +54,14 @@ account.get("/", async (c) => {
     email: user.email,
     name: user.name,
     hasPassword: !!user.passwordHash,
+    isRoot: user.isRoot,
+    mustChangePassword: user.mustChangePassword,
     identities: await identitiesOf(db, user.id),
     availableProviders: PROVIDERS.filter((p) => providerEnabled(settings, p, configuredMap(c.env))),
     mfa: {
       enabled: !!user.totpEnabledAt,
       enabledAt: user.totpEnabledAt,
-      required: mfaRequired(settings, user.role),
+      required: mfaRequired(settings, user),
       recoveryCodesRemaining: user.totpEnabledAt ? await recoveryCodesRemaining(db, user.id) : 0,
     },
     passwordUpdatedAt: user.passwordUpdatedAt,
@@ -88,6 +91,7 @@ account.post("/identities/:provider", async (c) => {
   requireRecentAuth(c, t);
   const provider = providerParam(c);
   const user = await freshUser(c);
+  if (user.isRoot) throw new HttpError(403, "root_password_only", "The root account signs in with its password only");
   const settings = await getSettings(c.get("db"), c.get("config"));
   if (!providerEnabled(settings, provider, configuredMap(c.env))) throw new HttpError(403, "method_disabled", "This sign-in method is turned off");
   if ((await identitiesOf(c.get("db"), user.id)).includes(provider)) throw new HttpError(409, "already_linked", "Already connected");
@@ -152,17 +156,43 @@ account.put("/password", async (c) => {
   const db = c.get("db");
   const t = now(c);
   const user = await freshUser(c);
-  requireRecentAuth(c, t);
   const b = await jsonBody(c);
+  if (user.mustChangePassword) {
+    if (user.tempPasswordExpiresAt !== null && user.tempPasswordExpiresAt <= t) throw new HttpError(401, "unauthenticated", "Sign in required");
+    // Replacing a temporary password: proving the temporary one is the re-auth.
+    const budget = await reserveAttempt(db, "password-change", user.id, t);
+    if (!budget.ok) throw tooMany(budget);
+    const current = typeof b.currentPassword === "string" ? b.currentPassword : "";
+    if (!(await checkPassword(c.env, user, current))) throw new HttpError(401, "invalid_credentials", "Your current password is incorrect");
+    await clearAttempts(db, "password-change", user.id);
+  } else {
+    requireRecentAuth(c, t);
+  }
   const pw = validatePassword(b.newPassword, user.email);
+  if (user.passwordHash && (await checkPassword(c.env, user, pw))) throw new HttpError(400, "password_reused", "Choose a password different from your current one");
   const h = await makePasswordHash(c.env, pw);
   await db.batch([
-    db.update(users).set({ ...h, passwordUpdatedAt: t, updatedAt: t }).where(eq(users.id, user.id)),
+    db
+      .update(users)
+      .set({ ...h, passwordUpdatedAt: t, updatedAt: t, mustChangePassword: false, tempPasswordExpiresAt: null })
+      .where(eq(users.id, user.id)),
     db.delete(sessions).where(and(eq(sessions.userId, user.id), ne(sessions.id, session.id))),
     auditInsert(db, t, user.id, "auth.password_change", "user", user.id, { firstPassword: !user.passwordHash }),
   ]);
   await clearAttempts(db, "login-account", await attemptKey(user.email));
   await db.delete(mfaChallenges).where(eq(mfaChallenges.userId, user.id));
+  if (user.mustChangePassword) {
+    // The session the temporary password opened is not carried over: issue a new one.
+    const settings = await getSettings(db, c.get("config"));
+    await revokeSession(db, session.id);
+    const fresh = await createSession(db, user.id, t, {
+      authMethod: "password", // root (the only member with temporary passwords) signs in with its password
+      userAgent: c.req.header("User-Agent"),
+      needsMfaSetup: session.needsMfaSetup,
+      ttlMs: settings.sessionTtlDays * 24 * 3600_000,
+    });
+    setSessionCookie(c, fresh.token);
+  }
   return c.json({ ok: true });
 });
 
@@ -188,7 +218,8 @@ account.post("/2fa/disable", async (c) => {
   requireRecentAuth(c, t);
   const user = await freshUser(c);
   const settings = await getSettings(c.get("db"), c.get("config"));
-  if (mfaRequired(settings, user.role)) throw new HttpError(409, "mfa_required_by_policy", "Your organization requires two-factor authentication");
+  if (user.isRoot) throw new HttpError(409, "mfa_required_for_root", "The root account must keep two-factor authentication on");
+  if (mfaRequired(settings, user)) throw new HttpError(409, "mfa_required_by_policy", "Your organization requires two-factor authentication");
   await disableTotp(c.get("db"), user.id, user.id, t, "auth.mfa_disable");
   return c.json({ ok: true });
 });

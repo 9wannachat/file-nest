@@ -126,7 +126,7 @@ export function MemberDetailPage() {
           </Avatar>
           <div className="min-w-0 flex-1">
             <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
-              <h2 className="truncate">{m.name ?? m.email}</h2> {statusBadge(m)} {m.role === "admin" ? <Badge>{t("Admin")}</Badge> : null}
+              <h2 className="truncate">{m.name ?? m.email}</h2> {statusBadge(m)} {m.role === "admin" ? <Badge>{t("Admin")}</Badge> : null} {m.isRoot ? <Badge variant="outline">{t("Root")}</Badge> : null}
             </CardTitle>
             <CardDescription className="truncate">{m.email}</CardDescription>
           </div>
@@ -181,7 +181,7 @@ export function MemberDetailPage() {
           <div className="flex flex-wrap items-end gap-3">
             <div className="grid gap-2">
               <Label htmlFor="m-role">{t("Role")}</Label>
-              <Select value={m.role} disabled={self} onValueChange={(v) => void act(() => api(base, { method: "PATCH", body: { role: v } }), t("Role updated"))}>
+              <Select value={m.role} disabled={self || m.isRoot} onValueChange={(v) => void act(() => api(base, { method: "PATCH", body: { role: v } }), t("Role updated"))}>
                 <SelectTrigger id="m-role" className="w-32">
                   <SelectValue />
                 </SelectTrigger>
@@ -219,6 +219,11 @@ export function MemberDetailPage() {
               </Select>
             </div>
           </div>
+          {m.isRoot ? (
+            <p className="text-sm text-muted-foreground">
+              {t("The root account can’t be banned, signed out or reset here. Its owner manages it in Settings, or recovers it with the root-setup script.")}
+            </p>
+          ) : (
           <div className="flex flex-wrap gap-2">
             {m.status === "disabled" ? (
               <Button variant="outline" onClick={() => void act(() => api(`${base}/unban`, { method: "POST" }), t("Member restored"))}>
@@ -269,6 +274,7 @@ export function MemberDetailPage() {
               <KeyRound />{" "}{t("Password reset link")}
             </Button>
           </div>
+          )}
         </CardContent>
       </Card>
 

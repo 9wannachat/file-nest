@@ -19,6 +19,7 @@ import { StoragePage } from "@/pages/admin/StoragePage";
 import { UsagePage } from "@/pages/admin/UsagePage";
 import { InvitePage, LoginPage, MfaPage, NotAuthorizedPage, ResetPasswordPage } from "@/pages/AuthPages";
 import { MfaEnrollmentScreen } from "@/pages/MfaEnrollmentScreen";
+import { PasswordChangeScreen } from "@/pages/PasswordChangeScreen";
 import { ReauthProvider } from "@/components/reauth";
 import { DrivePage } from "@/pages/DrivePage";
 import { SearchPage, SharedPage, TrashPage } from "@/pages/ListPages";
@@ -58,6 +59,7 @@ function Protected() {
   }
   if (state.status === "anon") return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
   const me = state.me;
+  if (me.passwordChangeRequired) return <PasswordChangeScreen />;
   if (me.mfa?.setupRequired) return <MfaEnrollmentScreen />;
   return (
     <UploadProvider maxBytes={me.limits.maxUploadBytes} remainingBytes={quotaState(me.user).remaining} resumable>

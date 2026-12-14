@@ -55,6 +55,7 @@ export type AppEnv = {
     auth?: AuthContext;
     /** Policy requires 2FA and the member has not enrolled: only enrollment is reachable. */
     mfaSetupRequired?: boolean;
+    passwordChangeRequired?: boolean;
     requestId: string;
   };
 };

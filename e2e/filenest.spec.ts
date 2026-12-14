@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -500,4 +501,53 @@ test("mobile: drive, actions menu and share sheet fit the viewport @mobile", asy
   const sb = (await sheet.boundingBox())!;
   expect(sb.x).toBeGreaterThanOrEqual(0);
   expect(sb.x + sb.width).toBeLessThanOrEqual(vb.width + 1);
+});
+
+test("root: temporary password → forced change → forced 2FA → protected from other admins", async ({ page, browser }) => {
+  // An existing admin first (bootstrap only works while there is no admin; root is one).
+  await devLogin(page);
+  // Same command an operator runs, against the E2E server's local D1.
+  const out = execFileSync(
+    process.execPath,
+    ["scripts/root-setup.mjs", "--email", "root@example.test", "--local", "-c", ".wrangler/e2e/wrangler.jsonc", "--persist-to", ".wrangler/e2e/state"],
+    { encoding: "utf8" },
+  );
+  const temp = /Temporary password: (\S+)/.exec(out)![1]!;
+  const password = "e2e-Strong-passphrase-9";
+
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  await p.goto("/login");
+  await p.getByLabel("Email", { exact: true }).fill("root@example.test");
+  await p.getByLabel("Password", { exact: true }).fill(temp);
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(p.getByRole("heading", { name: "Change your temporary password" })).toBeVisible();
+  expect((await p.request.get("/api/folders/root")).status()).toBe(403); // nothing else is reachable yet
+
+  await p.getByLabel("Temporary password").fill(temp);
+  await p.getByLabel("New password").fill(temp);
+  await p.getByLabel("Confirm password").fill(temp);
+  await p.getByRole("button", { name: "Change password" }).click();
+  await expect(p.getByRole("alert")).toContainText("different from your current one");
+  await p.getByLabel("New password").fill(password);
+  await p.getByLabel("Confirm password").fill(password);
+  await p.getByRole("button", { name: "Change password" }).click();
+
+  await expect(p.getByRole("heading", { name: "Set up two-factor authentication" })).toBeVisible();
+  await p.getByRole("button", { name: "Set up authenticator app" }).click();
+  const secret = (await p.locator("#mfa-secret").textContent())!.replace(/\s/g, "");
+  await p.getByLabel("6-digit code").fill(totp(secret));
+  await p.getByRole("button", { name: "Turn on 2FA" }).click();
+  await expect(p.getByRole("list", { name: "Recovery codes" }).getByRole("listitem")).toHaveCount(10);
+  await p.getByRole("button", { name: "I saved them" }).click();
+  await expect(p.getByRole("heading", { name: "My Drive" })).toBeVisible();
+  await ctx.close();
+
+  // Another admin sees root but cannot act on it.
+  await page.goto("/admin/members");
+  const row = page.getByRole("link", { name: /root@example\.test/ });
+  await expect(page.getByText("Root", { exact: true }).first()).toBeVisible();
+  await row.click();
+  await expect(page.getByText(/root account can’t be banned/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ban", exact: true })).toHaveCount(0);
 });

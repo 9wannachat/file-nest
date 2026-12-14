@@ -50,10 +50,11 @@ api.get("/me", async (c) => {
     .where(eq(files.ownerId, user.id))
     .get();
   return c.json({
-    user: { id: user.id, email: user.email, name: user.name, role: user.role, quotaBytes: user.quotaBytes, usedBytes: used?.n ?? 0, trashedBytes: used?.trashed ?? 0, quotaUnlimited: user.quotaUnlimited },
+    user: { id: user.id, email: user.email, name: user.name, role: user.role, quotaBytes: user.quotaBytes, usedBytes: used?.n ?? 0, trashedBytes: used?.trashed ?? 0, quotaUnlimited: user.quotaUnlimited, isRoot: user.isRoot },
     csrfToken: session?.csrfToken ?? null,
     auth: session ? "session" : "token",
-    mfa: { enabled: !!user.totpEnabledAt, setupRequired: !!c.get("mfaSetupRequired"), required: mfaRequired(settings, user.role) },
+    passwordChangeRequired: !!c.get("passwordChangeRequired"),
+    mfa: { enabled: !!user.totpEnabledAt, setupRequired: !!c.get("mfaSetupRequired"), required: mfaRequired(settings, user) },
     limits: { maxUploadBytes: settings.maxUploadBytes },
   });
 });

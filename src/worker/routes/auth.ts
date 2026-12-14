@@ -86,7 +86,7 @@ async function finishLogin(c: Context<AppEnv>, user: User, method: Provider | "p
   const { token } = await createSession(db, user.id, now, {
     authMethod: method,
     userAgent: c.req.header("User-Agent"),
-    needsMfaSetup: mfaRequired(settings, user.role),
+    needsMfaSetup: mfaRequired(settings, user),
     ttlMs: settings.sessionTtlDays * 24 * 3600_000,
   });
   setSessionCookie(c, token);
@@ -240,6 +240,7 @@ async function finishLink(c: Context<AppEnv>, identity: ExternalIdentity, linkUs
   const db = c.get("db");
   const auth = await loadSession(c);
   if (!auth || auth.user.id !== linkUserId || auth.user.status !== "active") return c.redirect("/login?error=invalid_state", 302);
+  if (auth.user.isRoot) return c.redirect("/settings?link_error=method_disabled", 302);
   const owner = await db
     .select({ userId: userIdentities.userId })
     .from(userIdentities)
@@ -307,7 +308,8 @@ authRoutes.post("/password/login", requireSameOrigin, async (c) => {
   const ok = await checkPassword(c.env, user, password); // constant work even if the account is unknown
   if (user) user = await liftExpiredBan(db, user, now);
   // Same answer for unknown, wrong password and disabled: no account-state oracle.
-  if (!ok || !user || user.status === "disabled") throw new HttpError(401, "invalid_credentials", "Incorrect email or password");
+  const tempExpired = !!user?.mustChangePassword && user.tempPasswordExpiresAt !== null && user.tempPasswordExpiresAt <= now;
+  if (!ok || !user || user.status === "disabled" || tempExpired) throw new HttpError(401, "invalid_credentials", "Incorrect email or password");
   // Success refunds this client's slots (office networks share one IP).
   await clearAttempts(db, "login-pair", pairKey);
   await clearAttempts(db, "login-client", ipKey);

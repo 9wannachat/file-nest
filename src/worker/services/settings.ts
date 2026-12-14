@@ -3,7 +3,8 @@
  * with defaults from Worker vars. Deploy-time vars stay the hard ceiling
  * (e.g. max upload size can be lowered here, never raised above the var).
  */
-import { systemSettings } from "../db/schema.ts";
+import { eq } from "drizzle-orm";
+import { systemSettings, users } from "../db/schema.ts";
 import type { AppConfig, Db, Env } from "../env.ts";
 import { badRequest } from "../lib/errors.ts";
 import { auditInsert } from "./audit.ts";
@@ -111,6 +112,10 @@ export async function updateSettings(
   }
   const current = await getSettings(db, config);
   const next = { ...current, ...parsed };
+  // Root signs in with email + password only, so password sign-in must stay on while it exists.
+  if (!next.passwordEnabled && (await db.select({ id: users.id }).from(users).where(eq(users.isRoot, true)).get())) {
+    throw badRequest("invalid_setting", "Password sign-in must stay enabled: the root account uses it");
+  }
   if (!next.passwordEnabled && !PROVIDERS.some((p) => providerEnabled(next, p, isConfigured))) {
     throw badRequest("invalid_setting", "At least one working sign-in method must stay enabled (a provider needs its client ID and secret configured)");
   }
@@ -126,9 +131,9 @@ export async function updateSettings(
   return next;
 }
 
-/** Does the policy require this member to have 2FA? */
-export function mfaRequired(s: SystemSettings, role: "admin" | "member") {
-  return s.mfaPolicy === "all" || (s.mfaPolicy === "admins" && role === "admin");
+/** Does this member need 2FA? Root always does, whatever the policy says. */
+export function mfaRequired(s: SystemSettings, who: { role: "admin" | "member"; isRoot?: boolean }) {
+  return !!who.isRoot || s.mfaPolicy === "all" || (s.mfaPolicy === "admins" && who.role === "admin");
 }
 
 export type { Env };

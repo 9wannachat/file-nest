@@ -187,7 +187,14 @@ Each R2 target has its own **capacity**; FileNest's total storage is the **sum**
 
 ## Accounts, 2FA and the Admin Console
 
-- **Bootstrap:** the first person to sign in with Google as `BOOTSTRAP_ADMIN_EMAIL` becomes Admin.
+- **Root account:** a permanent Admin that signs in with email + password + authenticator app only (never Google/Microsoft/GitHub). Other Admins cannot demote, disable, ban, sign out or reset it, and password sign-in stays on while it exists. It is created and recovered only from a terminal with Cloudflare access (`APP_ENCRYPTION_KEY` must be set first):
+
+  ```bash
+  node scripts/root-setup.mjs --email you@example.com --remote -c .wrangler/deploy.jsonc
+  ```
+
+  The script prints a temporary password once (valid 24 h). The first sign-in must replace it, then set up 2FA. If root loses both password and authenticator, `--recover` (instead of `--email`) issues a new temporary password and clears root's 2FA, sessions, API tokens, linked providers and lockouts.
+- **Bootstrap:** the first person to sign in with Google as `BOOTSTRAP_ADMIN_EMAIL` becomes Admin, only while no Admin (including root) exists.
 - **Invite people:** Admin Console → Invitations → *Create link*. Set role, number of uses and expiry, and optionally one email address. **Email-bound** links can be used with Google or with a password for that address. **Open** links (no email) accept Google sign-in only, so nobody can claim someone else's address with a password. Links are shown only after the Admin confirms it's them.
 - **Passwords:** 10–128 characters, PBKDF2-SHA256 with 100,000 rounds (`PASSWORD_PBKDF2_ITERATIONS`, 10,000–100,000; Workers' WebCrypto is reported to reject more in production). Expect ~30–60 ms CPU per sign-in: use the Workers **Paid** plan. Guessing is limited per account+client (5), per account (30) and per client (30); a stranger cannot lock out the real user, and the same error is returned for unknown, wrong or disabled accounts.
 - **Forgot password:** FileNest does not send email. An Admin opens the member and clicks *Password reset link* (single use, 30 minutes), then sends it through a trusted channel. Resetting signs the member out everywhere and revokes their API tokens. Reset links are refused for Google-only members and for members with 2FA (they can still sign in with their authenticator).

@@ -294,7 +294,10 @@ export async function applyPasswordReset(db: Db, env: Env, token: string, passwo
   if (!claimed) throw new HttpError(410, "reset_invalid", "This reset link is invalid or has expired");
   const h = await makePasswordHash(env, pw);
   await db.batch([
-    db.update(users).set({ ...h, passwordUpdatedAt: now, updatedAt: now }).where(eq(users.id, info.reset.userId)),
+    db
+      .update(users)
+      .set({ ...h, passwordUpdatedAt: now, updatedAt: now, mustChangePassword: false, tempPasswordExpiresAt: null })
+      .where(eq(users.id, info.reset.userId)),
     db.delete(sessions).where(eq(sessions.userId, info.reset.userId)),
     db.delete(mfaChallenges).where(eq(mfaChallenges.userId, info.reset.userId)),
     db.update(apiTokens).set({ revokedAt: now }).where(and(eq(apiTokens.userId, info.reset.userId), isNull(apiTokens.revokedAt))),

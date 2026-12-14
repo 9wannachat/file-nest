@@ -28,6 +28,9 @@ export const users = sqliteTable("users", {
   bannedReason: text("banned_reason"),
   bannedUntil: integer("banned_until"),
   bannedBy: text("banned_by"),
+  isRoot: integer("is_root", { mode: "boolean" }).notNull().default(false),
+  mustChangePassword: integer("must_change_password", { mode: "boolean" }).notNull().default(false),
+  tempPasswordExpiresAt: integer("temp_password_expires_at"),
 });
 
 export const sessions = sqliteTable("sessions", {
@@ -251,6 +254,9 @@ export const USER_SECURITY_DEFAULTS = {
   bannedReason: null,
   bannedUntil: null,
   bannedBy: null,
+  isRoot: false,
+  mustChangePassword: false,
+  tempPasswordExpiresAt: null,
 } as const;
 export type Session = typeof sessions.$inferSelect;
 export type StorageTarget = typeof storageTargets.$inferSelect;

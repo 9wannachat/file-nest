@@ -4,7 +4,7 @@ import type { AppEnv } from "../env.ts";
 import { HttpError } from "../lib/errors.ts";
 import { timingSafeEqual } from "../lib/crypto.ts";
 import { authenticateBearer, hasScope, type Scope } from "../services/tokens.ts";
-import { loadSession, sessionCookieName } from "./session.ts";
+import { loadSession, revokeSession, sessionCookieName } from "./session.ts";
 import { getSettings, mfaRequired } from "../services/settings.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -41,6 +41,12 @@ const MFA_SETUP_ROUTES: [string, RegExp][] = [
   ["GET", /^\/api\/me$/],
   ["GET", /^\/api\/account$/],
   ["POST", /^\/api\/account\/2fa\/(setup|enable)$/],
+];
+
+const PASSWORD_CHANGE_ROUTES: [string, RegExp][] = [
+  ["GET", /^\/api\/me$/],
+  ["GET", /^\/api\/account$/],
+  ["PUT", /^\/api\/account\/password$/],
 ];
 
 export const REAUTH_WINDOW_MS = 10 * 60_000;
@@ -97,21 +103,35 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
       throw new HttpError(401, "invalid_token", "Invalid, expired or revoked token");
     }
     if (!hasScope(r.token, scope)) throw new HttpError(403, "insufficient_scope", `Token lacks scope ${scope}`);
-    if (mfaRequired(await getSettings(c.get("db"), c.get("config")), r.user.role) && !r.user.totpEnabledAt) {
+    if (mfaRequired(await getSettings(c.get("db"), c.get("config")), r.user) && !r.user.totpEnabledAt) {
       throw new HttpError(403, "mfa_setup_required", "Set up two-factor authentication in FileNest before using API tokens");
     }
+    if (r.user.mustChangePassword) throw new HttpError(403, "password_change_required", "Change your temporary password in FileNest first");
     c.set("auth", { user: r.user, token: r.token });
     return next();
   }
 
   const auth = await loadSession(c);
   if (!auth) throw new HttpError(401, "unauthenticated", "Sign in required");
+  const method = c.req.method === "HEAD" ? "GET" : c.req.method;
+  // A temporary password (root's first sign-in, or after recovery) must be replaced
+  // before anything else, including 2FA enrollment.
+  if (auth.user.mustChangePassword && auth.user.tempPasswordExpiresAt !== null && auth.user.tempPasswordExpiresAt <= c.get("deps").now()) {
+    // The temporary password expired: so does what it opened (run root-setup --recover again).
+    await revokeSession(c.get("db"), auth.session.id);
+    throw new HttpError(401, "unauthenticated", "Sign in required");
+  }
+  c.set("passwordChangeRequired", auth.user.mustChangePassword);
+  if (auth.user.mustChangePassword && !PASSWORD_CHANGE_ROUTES.some(([m, re]) => m === method && re.test(c.req.path))) {
+    throw new HttpError(403, "password_change_required", "Change your temporary password to continue");
+  }
   // 2FA is required (by the flag set at sign-in, or by the CURRENT policy, e.g. after
   // a promotion or a policy change) but not set up yet: only enrollment is reachable.
   const gated =
-    !auth.user.totpEnabledAt && (auth.session.needsMfaSetup || mfaRequired(await getSettings(c.get("db"), c.get("config")), auth.user.role));
+    !auth.user.totpEnabledAt && (auth.session.needsMfaSetup || mfaRequired(await getSettings(c.get("db"), c.get("config")), auth.user));
   c.set("mfaSetupRequired", gated);
-  if (gated && !MFA_SETUP_ROUTES.some(([m, re]) => m === (c.req.method === "HEAD" ? "GET" : c.req.method) && re.test(c.req.path))) {
+  // While a password change is pending, the stricter allowlist above already applies.
+  if (gated && !auth.user.mustChangePassword && !MFA_SETUP_ROUTES.some(([m, re]) => m === method && re.test(c.req.path))) {
     throw new HttpError(403, "mfa_setup_required", "Set up two-factor authentication to continue");
   }
   if (!SAFE_METHODS.has(c.req.method)) {

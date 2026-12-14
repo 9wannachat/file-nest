@@ -4,8 +4,10 @@ export type Role = "admin" | "member";
 export type MemberStatus = "invited" | "active" | "disabled";
 
 export interface Me {
-  user: { id: string; email: string; name: string | null; role: Role; quotaBytes: number; usedBytes: number; trashedBytes?: number; quotaUnlimited?: boolean };
+  user: { id: string; email: string; name: string | null; role: Role; quotaBytes: number; usedBytes: number; trashedBytes?: number; quotaUnlimited?: boolean; isRoot?: boolean };
   auth?: "session" | "token";
+  /** A temporary password must be replaced before anything else (root's first sign-in). */
+  passwordChangeRequired?: boolean;
   mfa?: { enabled: boolean; setupRequired: boolean; required: boolean };
   csrfToken: string;
   limits: { maxUploadBytes: number };
@@ -67,6 +69,8 @@ export interface Member extends MemberLite {
   status: MemberStatus;
   quotaBytes: number;
   quotaUnlimited?: boolean;
+  /** The permanent root account (managed only by itself or scripts/root-setup.mjs). */
+  isRoot?: boolean;
   createdAt: number;
   lastLoginAt: number | null;
 }
@@ -174,6 +178,8 @@ export interface AccountInfo {
   email: string;
   name: string | null;
   hasPassword: boolean;
+  isRoot: boolean;
+  mustChangePassword: boolean;
   identities: SignInProvider[];
   /** Providers the member could connect right now (enabled and configured). */
   availableProviders: SignInProvider[];

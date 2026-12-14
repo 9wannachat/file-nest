@@ -5,6 +5,8 @@ export type AuditAction =
   | "member.invite"
   | "member.update"
   | "member.bootstrap_admin"
+  | "member.root_setup"
+  | "member.root_recover"
   | "account.identity_link"
   | "account.identity_unlink"
   | "share.member_grant"

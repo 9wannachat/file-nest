@@ -99,6 +99,7 @@ function memberRow(r: { u: User; usedBytes: number; fileCount: number; sessionCo
     hasPassword: !!r.u.passwordHash,
     identities: (r.identities ?? "").split(",").filter(isProvider).sort(),
     mfaEnabled: !!r.u.totpEnabledAt,
+    isRoot: r.u.isRoot,
     bannedReason: r.u.bannedReason,
     bannedUntil: r.u.bannedUntil,
     usedBytes: Number(r.usedBytes),
@@ -145,6 +146,13 @@ admin.post("/members", async (c) => {
 async function target(c: Parameters<typeof idParam>[0]) {
   const u = await c.get("db").select().from(users).where(eq(users.id, idParam(c))).get();
   if (!u) throw notFound();
+  return u;
+}
+
+/** Credentials, sessions and tokens of root are managed only by root itself (Settings) or root-setup. */
+async function nonRootTarget(c: Parameters<typeof idParam>[0]) {
+  const u = await target(c);
+  if (u.isRoot) throw members.rootProtected();
   return u;
 }
 
@@ -209,7 +217,7 @@ admin.post("/members/:id/ban", async (c) => {
   const db = c.get("db");
   const t = now(c);
   const actor = authOf(c).user;
-  const u = await target(c);
+  const u = await nonRootTarget(c);
   await assertNotLastAdminOrSelf(c, u, actor);
   const b = await jsonBody(c);
   const reason = typeof b.reason === "string" ? b.reason.trim().slice(0, 300) : "";
@@ -222,7 +230,7 @@ admin.post("/members/:id/ban", async (c) => {
   }
   // Guarded in the same statement: never leave the system without an active admin.
   const res = await db.run(sql`UPDATE users SET status = 'disabled', banned_reason = ${reason}, banned_until = ${until}, banned_by = ${actor.id}, updated_at = ${t}
-    WHERE id = ${u.id} AND (role <> 'admin' OR EXISTS (SELECT 1 FROM users o WHERE o.role = 'admin' AND o.status = 'active' AND o.id <> ${u.id}))`);
+    WHERE id = ${u.id} AND is_root = 0 AND (role <> 'admin' OR EXISTS (SELECT 1 FROM users o WHERE o.role = 'admin' AND o.status = 'active' AND o.id <> ${u.id}))`);
   if (res.meta.changes !== 1) throw conflict("last_admin", "At least one active Admin is required");
   await db.batch([
     db.delete(sessions).where(eq(sessions.userId, u.id)),
@@ -250,7 +258,7 @@ admin.post("/members/:id/unban", async (c) => {
 admin.post("/members/:id/revoke-sessions", async (c) => {
   const db = c.get("db");
   const t = now(c);
-  const u = await target(c);
+  const u = await nonRootTarget(c);
   await revokeUserSessions(db, u.id);
   await auditInsert(db, t, authOf(c).user.id, "member.sessions_revoke", "user", u.id);
   return c.json({ ok: true });
@@ -259,7 +267,7 @@ admin.post("/members/:id/revoke-sessions", async (c) => {
 admin.post("/members/:id/revoke-tokens", async (c) => {
   const db = c.get("db");
   const t = now(c);
-  const u = await target(c);
+  const u = await nonRootTarget(c);
   await db.batch([
     db.update(apiTokens).set({ revokedAt: t }).where(and(eq(apiTokens.userId, u.id), isNull(apiTokens.revokedAt))),
     auditInsert(db, t, authOf(c).user.id, "member.tokens_revoke", "user", u.id),
@@ -271,7 +279,7 @@ admin.post("/members/:id/reset-2fa", async (c) => {
   recent(c);
   const t = now(c);
   const actor = authOf(c).user;
-  const u = await target(c);
+  const u = await nonRootTarget(c);
   if (u.id === actor.id) throw new HttpError(409, "self_action", "Use your own Settings to change 2FA");
   await disableTotp(c.get("db"), u.id, actor.id, t, "member.mfa_reset");
   await revokeUserSessions(c.get("db"), u.id);
@@ -280,7 +288,7 @@ admin.post("/members/:id/reset-2fa", async (c) => {
 
 admin.post("/members/:id/password-reset", async (c) => {
   recent(c);
-  const u = await target(c);
+  const u = await nonRootTarget(c);
   if (u.status === "disabled") throw new HttpError(409, "member_disabled", "Unban the member first");
   // Limit what an Admin can do with someone else's credentials:
   if (!u.passwordHash) throw new HttpError(409, "no_password", "This member signs in with an external provider; there is no password to reset");
