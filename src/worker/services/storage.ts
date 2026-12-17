@@ -1,8 +1,10 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { appSettings, files, storageTargets, uploadSessions, type StorageTarget, type User } from "../db/schema.ts";
 import { readSecret, type AppConfig, type Db, type Deps, type Env } from "../env.ts";
+import { decryptString, encryptString } from "../lib/crypto.ts";
 import { badRequest, conflict, HttpError, notFound } from "../lib/errors.ts";
-import { CREDENTIAL_REF_RE, isValidAccountId, isValidBucket, MissingCredentialsError, R2Bucket } from "../storage/s3.ts";
+import { CREDENTIAL_REF_RE, isValidAccountId, isValidBucket, MissingCredentialsError, R2Bucket, type R2Keys } from "../storage/s3.ts";
+import { log } from "../lib/log.ts";
 import { auditInsert } from "./audit.ts";
 
 export interface StorageCtx {
@@ -16,11 +18,52 @@ export async function getTarget(db: Db, id: string): Promise<StorageTarget | und
   return db.select().from(storageTargets).where(eq(storageTargets.id, id)).get();
 }
 
-/** Build a client for a target. Throws a generic 502 if credentials are missing. */
-export function bucketFor(ctx: StorageCtx, target: StorageTarget): R2Bucket {
+// ---- R2 keys entered in Admin (encrypted at rest) ----
+
+// R2's own formats. Strict on purpose: the Access Key ID is visible in every presigned
+// URL, so a secret or API token pasted into that field must never be accepted.
+const ACCESS_KEY_ID_RE = /^[0-9a-f]{32}$/i;
+const SECRET_ACCESS_KEY_RE = /^[0-9a-f]{64}$/i;
+/** Placeholder for the NOT NULL credential_ref column while stored keys are used. */
+const STORED_REF = "WEB";
+const credentialsAad = (id: string) => `r2-credentials:${id}`;
+
+class UnreadableCredentialsError extends Error {}
+
+/** Both keys or neither (undefined). Errors never repeat the submitted value. */
+function parseKeys(input: { accessKeyId?: unknown; secretAccessKey?: unknown }): R2Keys | undefined {
+  if (input.accessKeyId === undefined && input.secretAccessKey === undefined) return undefined;
+  const accessKeyId = typeof input.accessKeyId === "string" ? input.accessKeyId.trim() : "";
+  const secretAccessKey = typeof input.secretAccessKey === "string" ? input.secretAccessKey.trim() : "";
+  if (!ACCESS_KEY_ID_RE.test(accessKeyId) || !SECRET_ACCESS_KEY_RE.test(secretAccessKey)) {
+    throw badRequest("invalid_credentials_format", "The Access Key ID must be 32 hex characters and the Secret Access Key 64. Check that they are not swapped.");
+  }
+  return { accessKeyId, secretAccessKey };
+}
+
+async function encryptKeys(env: Env, id: string, keys: R2Keys): Promise<string> {
+  if (!env.APP_ENCRYPTION_KEY) throw new HttpError(500, "not_configured", "Set APP_ENCRYPTION_KEY before storing R2 keys here");
+  return encryptString(env.APP_ENCRYPTION_KEY, JSON.stringify(keys), credentialsAad(id));
+}
+
+async function storedKeys(env: Env, t: StorageTarget): Promise<R2Keys | null> {
+  if (t.credentialsEnc === null) return null;
   try {
-    return new R2Bucket(target, ctx.env, ctx.config, ctx.deps.s3Fetch);
+    return JSON.parse(await decryptString(env.APP_ENCRYPTION_KEY ?? "", t.credentialsEnc, credentialsAad(t.id))) as R2Keys;
   } catch {
+    throw new UnreadableCredentialsError(); // APP_ENCRYPTION_KEY missing or changed
+  }
+}
+
+const openBucket = async (ctx: StorageCtx, t: StorageTarget) =>
+  new R2Bucket(t, ctx.env, ctx.config, ctx.deps.s3Fetch, await storedKeys(ctx.env, t));
+
+/** Build a client for a target. Throws a generic 502 if credentials are missing or unreadable. */
+export async function bucketFor(ctx: StorageCtx, target: StorageTarget): Promise<R2Bucket> {
+  try {
+    return await openBucket(ctx, target);
+  } catch (e) {
+    if (e instanceof UnreadableCredentialsError) log.error("storage_credentials_unreadable", { storageId: target.id });
     throw new HttpError(502, "storage_unavailable", "Storage is unavailable");
   }
 }
@@ -133,8 +176,10 @@ export function targetDto(t: StorageTarget, env: Env) {
     accountId: t.accountId,
     bucket: t.bucket,
     credentialRef: t.credentialRef,
+    credentialSource: t.credentialsEnc !== null ? ("stored" as const) : ("secrets" as const),
     credentialsPresent:
-      !!readSecret(env, `R2_${t.credentialRef}_ACCESS_KEY_ID`) && !!readSecret(env, `R2_${t.credentialRef}_SECRET_ACCESS_KEY`),
+      t.credentialsEnc !== null ||
+      (!!readSecret(env, `R2_${t.credentialRef}_ACCESS_KEY_ID`) && !!readSecret(env, `R2_${t.credentialRef}_SECRET_ACCESS_KEY`)),
     acceptingUploads: t.acceptingUploads,
     capacityBytes: t.capacityBytes,
     priority: t.priority,
@@ -159,12 +204,14 @@ function parseCapacity(v: unknown): number | null {
 export async function createTarget(
   ctx: StorageCtx,
   actor: User,
-  input: { name?: unknown; accountId?: unknown; bucket?: unknown; credentialRef?: unknown; capacityBytes?: unknown },
+  input: { name?: unknown; accountId?: unknown; bucket?: unknown; credentialRef?: unknown; accessKeyId?: unknown; secretAccessKey?: unknown; capacityBytes?: unknown },
 ) {
   const name = validateName(input.name);
+  const keys = parseKeys(input);
+  if (keys && input.credentialRef !== undefined) throw badRequest("invalid_credentials_source", "Use either R2 keys or a credential ref, not both");
   const accountId = typeof input.accountId === "string" ? input.accountId.trim().toLowerCase() : "";
   const bucket = typeof input.bucket === "string" ? input.bucket.trim() : "";
-  const credentialRef = typeof input.credentialRef === "string" ? input.credentialRef.trim().toUpperCase() : "";
+  const credentialRef = keys ? STORED_REF : typeof input.credentialRef === "string" ? input.credentialRef.trim().toUpperCase() : "";
   if (!isValidAccountId(accountId)) throw badRequest("invalid_account_id", "Account ID must be 32 hex characters");
   if (!isValidBucket(bucket)) throw badRequest("invalid_bucket", "Invalid R2 bucket name");
   if (!CREDENTIAL_REF_RE.test(credentialRef)) {
@@ -179,12 +226,14 @@ export async function createTarget(
     .get();
   if (dup) throw conflict("storage_exists", "A storage target with this name or bucket already exists");
   const last = await ctx.db.select({ p: sql<number>`coalesce(max(priority), 0)` }).from(storageTargets).get();
+  const id = crypto.randomUUID();
   const t: StorageTarget = {
-    id: crypto.randomUUID(),
+    id,
     name,
     accountId,
     bucket,
     credentialRef,
+    credentialsEnc: keys ? await encryptKeys(ctx.env, id, keys) : null,
     acceptingUploads: true,
     capacityBytes,
     priority: (last?.p ?? 0) + 1, // appended: filled after the existing targets
@@ -196,7 +245,7 @@ export async function createTarget(
   };
   await ctx.db.batch([
     ctx.db.insert(storageTargets).values(t),
-    auditInsert(ctx.db, now, actor.id, "storage.create", "storage_target", t.id, { name, bucket, accountId, capacityBytes }),
+    auditInsert(ctx.db, now, actor.id, "storage.create", "storage_target", t.id, { name, bucket, accountId, capacityBytes, credentialSource: keys ? "stored" : "secrets" }),
   ]);
   return targetDto(t, ctx.env);
 }
@@ -210,7 +259,7 @@ export async function updateTarget(
   ctx: StorageCtx,
   actor: User,
   id: string,
-  patch: { name?: unknown; acceptingUploads?: unknown; credentialRef?: unknown; accountId?: unknown; bucket?: unknown; capacityBytes?: unknown },
+  patch: { name?: unknown; acceptingUploads?: unknown; credentialRef?: unknown; accountId?: unknown; bucket?: unknown; capacityBytes?: unknown; accessKeyId?: unknown; secretAccessKey?: unknown },
 ) {
   const t = await getTarget(ctx.db, id);
   if (!t) throw notFound();
@@ -221,11 +270,18 @@ export async function updateTarget(
     next.acceptingUploads = patch.acceptingUploads;
   }
   if (patch.capacityBytes !== undefined) next.capacityBytes = parseCapacity(patch.capacityBytes);
+  const keys = parseKeys(patch);
+  if (keys) {
+    if (patch.credentialRef !== undefined) throw badRequest("invalid_credentials_source", "Use either R2 keys or a credential ref, not both");
+    next.credentialsEnc = await encryptKeys(ctx.env, id, keys);
+  }
   if (patch.credentialRef !== undefined) {
     const ref = typeof patch.credentialRef === "string" ? patch.credentialRef.trim().toUpperCase() : "";
     if (!CREDENTIAL_REF_RE.test(ref)) throw badRequest("invalid_credential_ref");
     next.credentialRef = ref; // rotation; same bucket
+    next.credentialsEnc = null; // back to Worker Secrets
   }
+
   if (patch.accountId !== undefined || patch.bucket !== undefined) {
     const refs = await referenceCounts(ctx.db, id);
     if (refs.files > 0 || refs.uploadSessions > 0) {
@@ -242,14 +298,22 @@ export async function updateTarget(
       next.bucket = b;
     }
   }
+  if (next.credentialsEnc !== undefined || next.accountId !== undefined || next.bucket !== undefined) {
+    // The last check was made with the previous keys or bucket.
+    next.lastCheckAt = null;
+    next.lastCheckOk = null;
+    next.lastCheckMessage = null;
+  }
   const now = ctx.deps.now();
   try {
+    // Keep this in batch(): a failed single Drizzle query puts its parameters (the ciphertext) in the error message.
     await ctx.db.batch([
       ctx.db.update(storageTargets).set({ ...next, updatedAt: now }).where(eq(storageTargets.id, id)),
       auditInsert(ctx.db, now, actor.id, "storage.update", "storage_target", id, {
         name: next.name ?? null,
         acceptingUploads: next.acceptingUploads ?? null,
         credentialRef: next.credentialRef ?? null,
+        ...(next.credentialsEnc !== undefined ? { credentialSource: next.credentialsEnc ? "stored" : "secrets" } : {}),
         bucket: next.bucket ?? null,
         accountId: next.accountId ?? null,
         ...(patch.capacityBytes !== undefined ? { previousCapacity: t.capacityBytes, newCapacity: next.capacityBytes ?? null } : {}),
@@ -312,11 +376,16 @@ export async function checkTarget(ctx: StorageCtx, id: string, origin: string) {
   const result = { ok: false, credentials: false, write: false, read: false, delete: false, cors: false, message: "" };
   let bucket: R2Bucket;
   try {
-    bucket = new R2Bucket(t, ctx.env, ctx.config, ctx.deps.s3Fetch);
+    bucket = await openBucket(ctx, t);
     result.credentials = true;
   } catch (e) {
-    result.message = e instanceof MissingCredentialsError ? `Missing secrets R2_${t.credentialRef}_*` : "Invalid configuration";
-    await saveCheck(ctx, id, result);
+    result.message =
+      e instanceof MissingCredentialsError
+        ? `Missing secrets R2_${t.credentialRef}_*`
+        : e instanceof UnreadableCredentialsError
+          ? "The stored R2 keys cannot be read. Enter them again."
+          : "Invalid configuration";
+    await saveCheck(ctx, t, result);
     return result;
   }
   const key = `.filenest/health-check-${crypto.randomUUID()}`;
@@ -335,13 +404,22 @@ export async function checkTarget(ctx: StorageCtx, id: string, origin: string) {
   if (!result.message && !result.cors) result.message = `CORS does not allow PUT from ${origin}`;
   result.ok = result.write && result.read && result.delete && result.cors;
   if (result.ok) result.message = "OK";
-  await saveCheck(ctx, id, result);
+  await saveCheck(ctx, t, result);
   return result;
 }
 
-async function saveCheck(ctx: StorageCtx, id: string, r: { ok: boolean; message: string }) {
+/** Records the result only if the target still has the keys and bucket that were tested. */
+async function saveCheck(ctx: StorageCtx, t: StorageTarget, r: { ok: boolean; message: string }) {
   await ctx.db
     .update(storageTargets)
     .set({ lastCheckAt: ctx.deps.now(), lastCheckOk: r.ok, lastCheckMessage: r.message.slice(0, 300) })
-    .where(eq(storageTargets.id, id));
+    .where(
+      and(
+        eq(storageTargets.id, t.id),
+        sql`${storageTargets.credentialsEnc} IS ${t.credentialsEnc}`,
+        eq(storageTargets.credentialRef, t.credentialRef),
+        eq(storageTargets.accountId, t.accountId),
+        eq(storageTargets.bucket, t.bucket),
+      ),
+    );
 }

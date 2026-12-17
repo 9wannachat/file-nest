@@ -116,7 +116,9 @@ Each provider appears on the sign-in page only when its client ID **and** secret
   Microsoft does not guarantee that the email in its token is verified, so a Microsoft account never attaches to an existing member by email. New members join with an invitation link **bound to their email**; existing members connect Microsoft from *Settings → Connected sign-in methods*.
 - **GitHub**: Settings → Developer settings → OAuth Apps → New. Callback URL: `APP_ORIGIN + /auth/callback/github`. Set `vars.GITHUB_CLIENT_ID`, then `pnpm exec wrangler secret put GITHUB_CLIENT_SECRET`. FileNest uses the account's **primary, verified** email.
 
-### 4. Encryption key (for re-copyable share links)
+### 4. Encryption key (share links, 2FA and stored R2 keys)
+
+Set it once and keep it. Changing it makes everyone set up 2FA again, stops old share links from being re-copied, and cuts access to every storage target whose R2 keys were entered in Admin until you enter them again. Anyone who has both the database and this key can read those R2 keys.
 
 ```bash
 openssl rand -base64 32 | pnpm exec wrangler secret put APP_ENCRYPTION_KEY
@@ -129,7 +131,8 @@ pnpm exec wrangler r2 bucket create filenest-files
 ```
 
 - Dashboard → R2 → *Manage API tokens* → create a token with **Object Read & Write** limited to **this bucket only**. Note the Access Key ID and Secret Access Key.
-- Pick a short credential ref, e.g. `MAIN`, and store the keys as Worker Secrets:
+- Enter the keys later in **Admin → Storage** (step 7). They are encrypted with `APP_ENCRYPTION_KEY` (AES-256-GCM) before they reach D1 and are never shown again; changing `APP_ENCRYPTION_KEY` means entering them again.
+- Or keep them out of the database: pick a short credential ref, e.g. `MAIN`, store the keys as Worker Secrets, and turn on *Use Worker Secrets instead of entering keys* in the form:
 
 ```bash
 pnpm exec wrangler secret put R2_MAIN_ACCESS_KEY_ID
@@ -170,8 +173,8 @@ The script refuses placeholder or malformed values and fails the build. Only put
 ### 7. First sign-in
 
 Open `APP_ORIGIN`, sign in with `BOOTSTRAP_ADMIN_EMAIL`. That account becomes Admin **only if no Admin exists yet**. Then:
-- **Admin → Storage → Add R2 storage target**: name, Cloudflare **account ID** (32 hex), bucket, credential ref (`MAIN`) and **capacity** (default 10 GB, R2's free storage per account; can be Unlimited).
-- Click **Check**. It writes, reads and deletes a probe object, then runs a CORS preflight. Fix anything it reports.
+- **Admin → Storage → Add R2 storage target**: name, Cloudflare **account ID** (32 hex), bucket, Access Key ID and Secret Access Key (or credential ref `MAIN`) and **capacity** (default 10 GB, R2's free storage per account; can be Unlimited).
+- FileNest checks a new target right away; click **Check** to repeat it. It writes, reads and deletes a probe object, then runs a CORS preflight. Fix anything it reports.
 - **Admin → Members → Invite** teammates by their Google email.
 
 ## Adding more R2 accounts (capacity adds up)
@@ -179,8 +182,8 @@ Open `APP_ORIGIN`, sign in with `BOOTSTRAP_ADMIN_EMAIL`. That account becomes Ad
 Each R2 target has its own **capacity**; FileNest's total storage is the **sum** of the targets that accept uploads. Example: A = 10 GB, B = 10 GB → 20 GB.
 
 1. In the **other** Cloudflare account, create a bucket, a bucket-scoped Object Read & Write token, and the same CORS rule.
-2. In the FileNest Worker, add secrets with a new ref, e.g. `B`: `R2_B_ACCESS_KEY_ID`, `R2_B_SECRET_ACCESS_KEY`.
-3. Admin → Storage → Add target with the **other** account ID, the bucket, ref `B` and its capacity → **Check**. New targets are added at the end of the order.
+2. Optional: to use Worker Secrets instead of entering the keys, add them with a new ref, e.g. `B`: `R2_B_ACCESS_KEY_ID`, `R2_B_SECRET_ACCESS_KEY`.
+3. Admin → Storage → Add target with the **other** account ID, the bucket, its keys (or ref `B`) and its capacity. New targets are added at the end of the order.
 4. **Placement is automatic:** each upload goes to the first target in the order (↑/↓ on the Storage page) that accepts uploads, passed its last health check, and has room for that file. When A is full, files go to B. A file is never split across buckets, so a file larger than any single target's free space is rejected ("no storage location has room") even if the total free space would be enough; the Storage page shows the largest file that fits.
 5. Files stay in the bucket they were uploaded to; uploads in progress keep the bucket they were given. Lowering a capacity below what is stored is allowed: that target just receives no new files. Turn off **Accept uploads** to pause a target; its files stay readable. A target that still has files or upload sessions cannot be deleted, and its bucket/account cannot be edited.
 6. Capacity is FileNest's own accounting of stored bytes (R2 has no "free space" API). R2's free tier also limits operations per month; watch those in the Cloudflare dashboard.

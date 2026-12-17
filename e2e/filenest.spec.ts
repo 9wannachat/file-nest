@@ -446,9 +446,23 @@ test("storage capacity adds up: A fills first, then uploads go to B", async ({ p
   await page.getByLabel("Display name").fill(`R2 B ${Date.now()}`);
   await page.getByLabel("Cloudflare account ID").fill("0".repeat(32));
   await page.getByLabel("Bucket name").fill(bucketB);
-  await page.getByLabel("Credential ref").fill("LOCAL");
+  await page.getByLabel("Access Key ID").fill("a1".repeat(16));
+  await page.getByLabel("Secret Access Key").fill("b2".repeat(32));
   await page.getByRole("button", { name: "Add target" }).click();
-  await expect(page.getByText(`Bucket ${bucketB}`, { exact: false })).toBeVisible();
+  const cardB = page.getByRole("listitem").filter({ hasText: `Bucket ${bucketB}` });
+  await expect(cardB).toContainText("keys stored encrypted");
+  await expect(cardB).toContainText("Healthy"); // checked automatically with the entered keys
+  await expect(page.getByLabel("Secret Access Key")).toHaveValue("");
+
+  // Replace the keys of the existing target; nothing already saved is shown.
+  await cardB.getByRole("button", { name: /^Set R2 keys for/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Secret Access Key")).toHaveValue("");
+  await dialog.getByLabel("Access Key ID").fill("a1".repeat(16));
+  await dialog.getByLabel("Secret Access Key").fill("b2".repeat(32));
+  await dialog.getByRole("button", { name: "Save and check" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(cardB).toContainText("Healthy");
 
   const list = (await apiCall("GET", "/api/admin/storage")).json as { targets: { id: string; bucket: string; usedBytes: number; reservedBytes: number }[] };
   const a = list.targets[0]!;

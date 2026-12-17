@@ -79,6 +79,8 @@ export const storageTargets = sqliteTable("storage_targets", {
   accountId: text("account_id").notNull(),
   bucket: text("bucket").notNull(),
   credentialRef: text("credential_ref").notNull(),
+  /** Encrypted R2 keys entered in Admin; null = Worker Secrets named by credentialRef. Never send to clients. */
+  credentialsEnc: text("credentials_enc"),
   acceptingUploads: integer("accepting_uploads", { mode: "boolean" }).notNull(),
   capacityBytes: integer("capacity_bytes"),
   priority: integer("priority").notNull(),

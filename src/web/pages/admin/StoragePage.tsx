@@ -1,5 +1,5 @@
-import { ArrowDown, ArrowUp, CheckCircle2, CircleAlert, Database, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowUp, CheckCircle2, CircleAlert, Database, KeyRound, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { StorageCheck, StorageTargetInfo } from "@shared/types";
 import { useReauth } from "@/components/reauth";
@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, Spinner } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -70,24 +71,101 @@ function UsageBar({ used, reserved, capacity, label }: { used: number; reserved:
   );
 }
 
+interface Keys {
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+const NO_KEYS: Keys = { accessKeyId: "", secretAccessKey: "" };
+const EMPTY_FORM = { name: "", accountId: "", bucket: "", credentialRef: "" };
+
+function KeyFields({ idPrefix, value, onChange }: { idPrefix: string; value: Keys; onChange: (v: Keys) => void }) {
+  return (
+    <>
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-access`}>{t("Access Key ID")}</Label>
+        <Input
+          id={`${idPrefix}-access`}
+          required
+          autoComplete="off"
+          spellCheck={false}
+          value={value.accessKeyId}
+          onChange={(e) => onChange({ ...value, accessKeyId: e.target.value })}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-secret`}>{t("Secret Access Key")}</Label>
+        <Input
+          id={`${idPrefix}-secret`}
+          type="password"
+          required
+          autoComplete="new-password"
+          value={value.secretAccessKey}
+          onChange={(e) => onChange({ ...value, secretAccessKey: e.target.value })}
+        />
+      </div>
+    </>
+  );
+}
+
+/** Write-only: the saved keys are never shown, only replaced. */
+function KeysDialog({ target, onClose, onSave }: { target: StorageTargetInfo; onClose: () => void; onSave: (keys: Keys) => Promise<boolean> }) {
+  const [keys, setKeys] = useState<Keys>(NO_KEYS);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const saved = await onSave(keys);
+    setBusy(false);
+    if (saved) onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("R2 keys for {name}", { name: target.name })}</DialogTitle>
+          <DialogDescription>{t("Keys are stored encrypted and never shown again. Saving replaces the keys this target uses now.")}</DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-4" onSubmit={submit}>
+          <KeyFields idPrefix="keys" value={keys} onChange={setKeys} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("Cancel")}
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {t("Save and check")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function StoragePage() {
   const run = useReauth();
   const { data, error, loading, reload } = useApi<{ targets: StorageTargetInfo[]; summary: Summary }>("/api/admin/storage");
-  const [form, setForm] = useState({ name: "", accountId: "", bucket: "", credentialRef: "" });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [keys, setKeys] = useState<Keys>(NO_KEYS);
+  const [useSecrets, setUseSecrets] = useState(false);
+  const [editingKeys, setEditingKeys] = useState<StorageTargetInfo | null>(null);
   const [capacity, setCapacity] = useState<number | null>(10 * GB);
   const [adding, setAdding] = useState(false);
   const [checking, setChecking] = useState<string | null>(null);
 
-  const call = async (fn: () => Promise<unknown>, ok?: string) => {
+  /** Resolves to the response, or undefined if it failed or re-authentication was cancelled. */
+  const call = async <T,>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> => {
     try {
-      if ((await run(fn)) === undefined) return;
+      const r = await run(fn);
+      if (r === undefined) return undefined;
       if (ok) toast.success(ok);
       void reload();
+      return r;
     } catch (e) {
       toast.error(errorMessage(e));
+      return undefined;
     }
   };
-  const check = async (tg: StorageTargetInfo) => {
+  const check = async (tg: Pick<StorageTargetInfo, "id" | "name">) => {
     setChecking(tg.id);
     try {
       const r = await api<StorageCheck>(`/api/admin/storage/${tg.id}/check`, { method: "POST" });
@@ -166,7 +244,7 @@ export function StoragePage() {
                       <CircleAlert />{" "}{t("Check failed — skipped")}
                     </Badge>
                   ) : null}
-                  {!tg.credentialsPresent ? <Badge variant="destructive">{t("Secrets missing")}</Badge> : null}
+                  {!tg.credentialsPresent ? <Badge variant="destructive">{t("Keys missing")}</Badge> : null}
                   <span className="ml-auto flex gap-1">
                     <Button size="icon-sm" variant="ghost" aria-label={t("Move {name} up", { name: tg.name })} disabled={i === 0} onClick={() => move(i, -1)}>
                       <ArrowUp />
@@ -177,7 +255,14 @@ export function StoragePage() {
                   </span>
                 </CardTitle>
                 <CardDescription className="break-all">
-                  {t("Bucket")}{" "}<code>{tg.bucket}</code>{" "}{t("· account")}{" "}<code>{tg.accountId}</code>{" "}{t("· secrets")}{" "}<code>R2_{tg.credentialRef}_*</code>
+                  {t("Bucket")}{" "}<code>{tg.bucket}</code>{" "}{t("· account")}{" "}<code>{tg.accountId}</code>{" "}
+                  {tg.credentialSource === "stored" ? (
+                    t("· keys stored encrypted")
+                  ) : (
+                    <>
+                      {t("· secrets")}{" "}<code>R2_{tg.credentialRef}_*</code>
+                    </>
+                  )}
                   {tg.lastCheckAt ? t(" · checked {date}: {message}", { date: formatDate(tg.lastCheckAt), message: tg.lastCheckMessage ?? "" }) : ""}
                 </CardDescription>
               </CardHeader>
@@ -206,6 +291,9 @@ export function StoragePage() {
                   <Button variant="outline" size="sm" disabled={checking === tg.id} onClick={() => void check(tg)}>
                     <RefreshCw className={checking === tg.id ? "animate-spin" : ""} />{" "}{t("Check")}
                   </Button>
+                  <Button variant="outline" size="sm" aria-label={t("Set R2 keys for {name}", { name: tg.name })} onClick={() => setEditingKeys(tg)}>
+                    <KeyRound />{" "}{tg.credentialsPresent ? t("Replace keys") : t("Set keys")}
+                  </Button>
                   {tg.references.files === 0 && tg.references.uploadSessions === 0 ? (
                     <Button
                       size="icon-sm"
@@ -230,7 +318,7 @@ export function StoragePage() {
         <CardHeader>
           <CardTitle>{t("Add R2 storage target")}</CardTitle>
           <CardDescription>
-            {t("New targets are added at the end of the order, so they fill after the existing ones. Create a bucket-scoped R2 API token (Object Read & Write) in the target Cloudflare account, then set Worker Secrets")}{" "}<code>{t("R2_<REF>_ACCESS_KEY_ID")}</code>{" "}{t("and")}{" "}<code>{t("R2_<REF>_SECRET_ACCESS_KEY")}</code>{t(". Secrets never go through this form.")}
+            {t("New targets are added at the end of the order, so they fill after the existing ones. Create a bucket-scoped R2 API token (Object Read & Write) in the target Cloudflare account and enter its keys here. They are stored encrypted and never shown again.")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -239,9 +327,14 @@ export function StoragePage() {
             onSubmit={async (e) => {
               e.preventDefault();
               setAdding(true);
-              await call(() => api("/api/admin/storage", { method: "POST", body: { ...form, capacityBytes: capacity } }), t("Storage target added"));
-              setForm({ name: "", accountId: "", bucket: "", credentialRef: "" });
+              const { credentialRef, ...target } = form;
+              const body = { ...target, ...(useSecrets ? { credentialRef } : keys), capacityBytes: capacity };
+              const created = await call(() => api<StorageTargetInfo>("/api/admin/storage", { method: "POST", body }), t("Storage target added"));
               setAdding(false);
+              if (!created) return; // keep the input: R2 shows the secret only once
+              setForm(EMPTY_FORM);
+              setKeys(NO_KEYS);
+              void check(created);
             }}
           >
             <div className="grid gap-4 sm:grid-cols-2">
@@ -250,7 +343,6 @@ export function StoragePage() {
                   ["name", t("Display name"), "R2 account B"],
                   ["accountId", t("Cloudflare account ID"), t("32 hex characters")],
                   ["bucket", t("Bucket name"), "filenest-files"],
-                  ["credentialRef", t("Credential ref"), "B"],
                 ] as const
               ).map(([k, label, ph]) => (
                 <div key={k} className="grid gap-2">
@@ -258,12 +350,28 @@ export function StoragePage() {
                   <Input id={`st-${k}`} required placeholder={ph} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
                 </div>
               ))}
+              {useSecrets ? (
+                <div className="grid gap-2">
+                  <Label htmlFor="st-credentialRef">{t("Credential ref")}</Label>
+                  <Input id="st-credentialRef" required placeholder="MAIN" value={form.credentialRef} onChange={(e) => setForm({ ...form, credentialRef: e.target.value })} />
+                  <p className="text-xs text-muted-foreground">
+                    {t("Reads the Worker Secrets")}{" "}<code>R2_{form.credentialRef.trim().toUpperCase() || "MAIN"}_ACCESS_KEY_ID</code>{" "}{t("and")}{" "}
+                    <code>R2_{form.credentialRef.trim().toUpperCase() || "MAIN"}_SECRET_ACCESS_KEY</code>
+                  </p>
+                </div>
+              ) : (
+                <KeyFields idPrefix="st" value={keys} onChange={setKeys} />
+              )}
               <div className="grid gap-2">
                 <Label htmlFor="st-capacity">{t("Capacity")}</Label>
                 <CapacitySelect id="st-capacity" value={capacity} onChange={setCapacity} />
                 <p className="text-xs text-muted-foreground">{t("10 GB matches R2’s free storage per account.")}</p>
               </div>
             </div>
+            <Label className="flex items-center gap-2 font-normal">
+              <Switch checked={useSecrets} onCheckedChange={setUseSecrets} />
+              {t("Use Worker Secrets instead of entering keys")}
+            </Label>
             <div>
               <Button type="submit" disabled={adding}>
                 <Plus />{" "}{t("Add target")}
@@ -272,6 +380,17 @@ export function StoragePage() {
           </form>
         </CardContent>
       </Card>
+      {editingKeys ? (
+        <KeysDialog
+          target={editingKeys}
+          onClose={() => setEditingKeys(null)}
+          onSave={async (k) => {
+            const saved = await call(() => api(`/api/admin/storage/${editingKeys.id}`, { method: "PATCH", body: k }), t("R2 keys saved"));
+            if (saved) void check(editingKeys);
+            return !!saved;
+          }}
+        />
+      ) : null}
     </div>
   );
 }

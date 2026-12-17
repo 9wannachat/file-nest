@@ -8,6 +8,11 @@ const BUCKET_RE = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 export const CREDENTIAL_REF_RE = /^[A-Z][A-Z0-9_]{0,31}$/;
 const KEY_RE = /^(staging|files|\.filenest)\/[A-Za-z0-9/_.-]{1,200}$/;
 
+export interface R2Keys {
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
 export interface ObjectHead {
   size: number;
   etag: string;
@@ -50,12 +55,14 @@ export class R2Bucket {
     env: Env,
     config: AppConfig,
     private readonly fetchImpl: typeof fetch,
+    /** Decrypted keys stored with the target; without them the Worker Secrets named by credentialRef are used. */
+    keys?: R2Keys | null,
   ) {
     if (!ACCOUNT_RE.test(target.accountId)) throw new Error("invalid account id");
     if (!BUCKET_RE.test(target.bucket)) throw new Error("invalid bucket");
     if (!CREDENTIAL_REF_RE.test(target.credentialRef)) throw new Error("invalid credential ref");
-    const accessKeyId = readSecret(env, `R2_${target.credentialRef}_ACCESS_KEY_ID`);
-    const secretAccessKey = readSecret(env, `R2_${target.credentialRef}_SECRET_ACCESS_KEY`);
+    const accessKeyId = keys ? keys.accessKeyId : readSecret(env, `R2_${target.credentialRef}_ACCESS_KEY_ID`);
+    const secretAccessKey = keys ? keys.secretAccessKey : readSecret(env, `R2_${target.credentialRef}_SECRET_ACCESS_KEY`);
     if (!accessKeyId || !secretAccessKey) throw new MissingCredentialsError(target.credentialRef);
     this.aws = new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: "auto" });
     const devOverride = config.isDev && env.DEV_S3_ENDPOINT ? env.DEV_S3_ENDPOINT.replace(/\/+$/, "") : null;

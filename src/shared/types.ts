@@ -81,6 +81,8 @@ export interface StorageTargetInfo {
   accountId: string;
   bucket: string;
   credentialRef: string;
+  /** "stored": keys entered in Admin (encrypted); "secrets": Worker Secrets R2_<ref>_*. */
+  credentialSource: "stored" | "secrets";
   credentialsPresent: boolean;
   acceptingUploads: boolean;
   lastCheckAt: number | null;
