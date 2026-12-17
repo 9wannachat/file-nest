@@ -1,59 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
-
-export function isStandalone(): boolean {
-  return (
-    window.matchMedia?.("(display-mode: standalone)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  );
-}
-
-export function isIosSafari(): boolean {
-  const ua = navigator.userAgent;
-  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  return ios && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
-}
-
-/** Install prompt (Chromium) / iOS instructions. Hidden when already standalone. */
-export function useInstall() {
-  const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-  const [standalone, setStandalone] = useState(() => isStandalone());
-  useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferred(e as BeforeInstallPromptEvent);
-    };
-    const onInstalled = () => {
-      setDeferred(null);
-      setStandalone(true);
-    };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
-  }, []);
-  const install = useCallback(async () => {
-    if (!deferred) return;
-    await deferred.prompt();
-    await deferred.userChoice;
-    setDeferred(null);
-  }, [deferred]);
-  return {
-    canPrompt: !standalone && !!deferred,
-    showIosHint: !standalone && !deferred && isIosSafari(),
-    install,
-  };
-}
+const UPDATE_CHECK_MS = 60 * 60_000;
 
 /**
  * Service worker updates. A new SW waits (registerType: "prompt"); we only
  * activate + reload when the user agrees AND no upload is running.
+ * An installed app can stay open for days, so it also looks for updates hourly
+ * and when it comes back to the foreground.
  */
 export function useSwUpdate(activeUploads: number) {
   const [needRefresh, setNeedRefresh] = useState(false);
@@ -63,15 +16,29 @@ export function useSwUpdate(activeUploads: number) {
   useEffect(() => {
     if (import.meta.env.DEV) return;
     let cancelled = false;
+    let registration: ServiceWorkerRegistration | undefined;
+    let last = Date.now();
+    const check = () => {
+      if (!registration || document.hidden || !navigator.onLine || Date.now() - last < UPDATE_CHECK_MS) return;
+      last = Date.now();
+      void registration.update().catch(() => {});
+    };
+    const timer = setInterval(check, UPDATE_CHECK_MS / 4);
+    document.addEventListener("visibilitychange", check);
     void import("virtual:pwa-register").then(({ registerSW }) => {
       if (cancelled) return;
       updateRef.current = registerSW({
         immediate: true,
         onNeedRefresh: () => setNeedRefresh(true),
+        onRegisteredSW: (_url, r) => {
+          registration = r;
+        },
       });
     });
     return () => {
       cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
     };
   }, []);
 

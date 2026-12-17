@@ -494,20 +494,56 @@ test("manifest and installability basics", async ({ request }) => {
   expect((await request.get("/icons/apple-touch-icon.png")).status()).toBe(200);
 });
 
+test("desktop: new folder, drag a file into it, Space previews, filter by type", async ({ page }) => {
+  await devLogin(page);
+  const stamp = Date.now();
+  const [folder, file] = [`Target ${stamp}`, `drag-${stamp}.txt`];
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New folder" }).click();
+  await page.getByRole("dialog", { name: "New folder" }).getByRole("textbox").fill(folder);
+  await page.keyboard.press("Enter");
+  const target = page.getByRole("listitem", { name: `Folder ${folder}` });
+  await expect(target).toBeVisible();
+  await upload(page, [{ name: file, mimeType: "text/plain", buffer: Buffer.from("drag me") }]);
+
+  const row = page.getByRole("listitem", { name: `File ${file}` });
+  await row.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("dialog", { name: file }).locator("iframe")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Filter by type/ }).click();
+  await page.getByRole("menuitemradio", { name: "Images" }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: /^Filter by type/ }).click();
+  await page.getByRole("menuitemradio", { name: "All types" }).click();
+
+  await row.dragTo(target);
+  await expect(row).toHaveCount(0);
+  await target.dblclick();
+  await expect(page.getByRole("heading", { name: folder })).toBeVisible();
+  await expect(row).toBeVisible();
+});
+
 test("mobile: drive, actions menu and share sheet fit the viewport @mobile", async ({ page }) => {
   await devLogin(page);
-  await page.getByRole("button", { name: "Toggle navigation" }).click();
-  const nav = page.getByRole("dialog", { name: "Navigation" });
-  await expect(nav.getByRole("link", { name: "Trash" })).toBeVisible();
+  const bar = page.getByRole("navigation", { name: "Main" });
+  await bar.getByRole("button", { name: "Menu" }).click();
+  const menu = page.getByRole("dialog");
+  await expect(menu.getByRole("link", { name: "Trash" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(nav).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Upload" }).last()).toBeVisible(); // floating action button
+  await expect(menu).toHaveCount(0);
+  await bar.getByRole("button", { name: "Add" }).click();
+  await expect(menu.getByRole("button", { name: "Upload files" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
   const name = `m-${Date.now()}.txt`;
   await upload(page, [{ name, mimeType: "text/plain", buffer: Buffer.from("m") }]);
   const btn = page.getByRole("button", { name: `Actions for ${name}` });
   const box = await btn.boundingBox();
-  expect(box!.width).toBeGreaterThanOrEqual(40);
-  expect(box!.height).toBeGreaterThanOrEqual(40);
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
   await btn.click();
   await page.getByRole("menuitem", { name: "Share" }).click();
   const sheet = page.getByRole("dialog", { name: `Share “${name}”` });

@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { formatBytes } from "@/lib/utils";
+import { cn, formatBytes } from "@/lib/utils";
 import { t } from "@/i18n";
 
 const MB = 1024 ** 2;
@@ -140,7 +140,12 @@ export function AdminSettingsPage() {
         </CardContent>
       </Card>
 
-      <div className="sticky bottom-4 flex items-center justify-end gap-3 rounded-lg border bg-card p-3 shadow-sm">
+      <div
+        className={cn(
+          "glass-strong sticky bottom-[calc(var(--nav-h)+0.5rem)] z-bar flex min-w-0 items-center justify-end gap-2 rounded-xl border p-2 pl-4 shadow-lg md:bottom-4",
+          !changed.length && "max-md:hidden", // phones: keep the space until there is something to save
+        )}
+      >
         <span className="mr-auto text-sm text-muted-foreground" aria-live="polite">
           {changed.length ? t(changed.length > 1 ? "{n} unsaved changes" : "{n} unsaved change", { n: changed.length }) : t("All changes saved")}
         </span>
@@ -148,7 +153,7 @@ export function AdminSettingsPage() {
           {t("Discard")}
         </Button>
         <Button disabled={!changed.length || busy} onClick={() => void save()}>
-          <Save />{" "}{t("Save settings")}
+          <Save className="max-md:hidden" />{" "}{t("Save settings")}
         </Button>
       </div>
     </div>

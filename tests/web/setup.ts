@@ -11,3 +11,25 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 } as unknown as typeof ResizeObserver;
+
+// Node 25+ ships its own `localStorage` global (undefined without --localstorage-file) that hides jsdom's.
+if (!globalThis.localStorage) {
+  class MemoryStorage {
+    getItem(k: string) {
+      return Object.hasOwn(this, k) ? (this as unknown as Record<string, string>)[k]! : null;
+    }
+    setItem(k: string, v: string) {
+      Object.defineProperty(this, k, { value: String(v), enumerable: true, configurable: true, writable: true });
+    }
+    removeItem(k: string) {
+      delete (this as unknown as Record<string, string>)[k];
+    }
+    clear() {
+      for (const k of Object.keys(this)) this.removeItem(k);
+    }
+    get length() {
+      return Object.keys(this).length;
+    }
+  }
+  Object.defineProperty(globalThis, "localStorage", { value: new MemoryStorage(), configurable: true });
+}

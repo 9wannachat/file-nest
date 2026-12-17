@@ -61,7 +61,7 @@ describe("FileList", () => {
 });
 
 describe("FileList sorting and selection", () => {
-  it("keeps folders first, sorts files, and toggles selection with Space and checkboxes", async () => {
+  it("keeps folders first, sorts files, and toggles selection with X and checkboxes", async () => {
     const more: DriveItem[] = [
       ...items,
       { ...(items[1] as Extract<DriveItem, { kind: "file" }>), id: "x2", name: "b.pdf", size: 10 },
@@ -75,7 +75,7 @@ describe("FileList sorting and selection", () => {
     expect(names).toEqual(["Folder Docs", "File a.pdf", "File b.pdf"]);
     const user = userEvent.setup();
     screen.getAllByRole("listitem")[1]!.focus();
-    await user.keyboard(" ");
+    await user.keyboard("x");
     expect([...selected]).toEqual(["file:x1"]);
     rerender(
       <TooltipProvider>
@@ -84,5 +84,43 @@ describe("FileList sorting and selection", () => {
     );
     await user.click(screen.getByRole("checkbox", { name: "Select all" }));
     expect(selected.size).toBe(3);
+  });
+
+  it("Space previews, and Ctrl+Space selects", async () => {
+    const onPreview = vi.fn();
+    const onSelectedChange = vi.fn();
+    wrap(
+      <FileList items={items} actionsFor={() => []} onOpen={() => {}} onPreview={onPreview} sort={sort} onSort={() => {}} selected={new Set()} onSelectedChange={onSelectedChange} />,
+    );
+    const user = userEvent.setup();
+    screen.getAllByRole("listitem")[1]!.focus();
+    await user.keyboard(" ");
+    expect(onPreview).toHaveBeenCalledWith(items[1]);
+    expect(onSelectedChange).not.toHaveBeenCalled();
+    await user.keyboard("{Control>} {/Control}");
+    expect([...onSelectedChange.mock.calls[0]![0]]).toEqual(["file:x1"]);
+  });
+});
+
+describe("FileList with a long folder", () => {
+  const file = items[1] as Extract<DriveItem, { kind: "file" }>;
+  const many: DriveItem[] = Array.from({ length: 500 }, (_, i) => ({ ...file, id: `m${i}`, name: `f${String(i).padStart(3, "0")}.pdf` }));
+
+  it("renders part of the list, has one tab stop, and End/Home still reach every row", async () => {
+    wrap(
+      <main data-scroll-root>
+        <FileList items={many} actionsFor={() => []} onOpen={() => {}} sort={sort} onSort={() => {}} />
+      </main>,
+    );
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.length).toBeLessThan(100);
+    expect(rows.filter((r) => r.tabIndex === 0)).toHaveLength(1);
+    expect(rows[0]).toHaveAttribute("aria-setsize", "500");
+    const user = userEvent.setup();
+    rows[0]!.focus();
+    await user.keyboard("{End}");
+    expect(screen.getByRole("listitem", { name: "File f499.pdf" })).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(screen.getByRole("listitem", { name: "File f000.pdf" })).toHaveFocus();
   });
 });

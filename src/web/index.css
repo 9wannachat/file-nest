@@ -5,80 +5,133 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * FileNest theme tokens (shadcn/ui convention). Brand primary = teal.
- * Light and dark sets meet WCAG AA for text on background/card/muted.
+ * FileNest theme tokens (shadcn/ui convention): graphite neutrals, teal as the
+ * only accent (primary actions, focus, selection). Text meets WCAG AA and
+ * control borders (--input) 3:1 in both themes.
  */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(0.985 0.002 247);
-  --foreground: oklch(0.21 0.02 255);
+  --radius: 0.5rem;
+  --background: oklch(0.985 0.002 260);
+  --foreground: oklch(0.22 0.012 260);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.02 255);
+  --card-foreground: oklch(0.22 0.012 260);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.02 255);
-  --primary: oklch(0.51 0.09 186);
+  --popover-foreground: oklch(0.22 0.012 260);
+  --primary: oklch(0.5 0.088 186);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0.006 247);
-  --secondary-foreground: oklch(0.25 0.02 255);
-  --muted: oklch(0.96 0.006 247);
-  --muted-foreground: oklch(0.5 0.02 255);
-  --accent: oklch(0.955 0.025 185);
-  --accent-foreground: oklch(0.3 0.06 186);
-  --destructive: oklch(0.58 0.22 27);
+  --secondary: oklch(0.955 0.004 260);
+  --secondary-foreground: oklch(0.27 0.014 260);
+  --muted: oklch(0.955 0.004 260);
+  --muted-foreground: oklch(0.49 0.014 260);
+  --accent: oklch(0.945 0.005 260);
+  --accent-foreground: oklch(0.22 0.012 260);
+  --selected: oklch(0.945 0.028 186);
+  --destructive: oklch(0.56 0.21 27);
   --destructive-foreground: oklch(0.99 0 0);
   --warning: oklch(0.77 0.15 75);
-  --success: oklch(0.6 0.13 155);
-  --border: oklch(0.91 0.008 247);
-  --input: oklch(0.88 0.01 247);
-  --ring: oklch(0.6 0.1 186);
-  --sidebar: oklch(0.975 0.003 247);
-  --sidebar-foreground: oklch(0.3 0.02 255);
-  --sidebar-primary: oklch(0.51 0.09 186);
+  --warning-strong: oklch(0.55 0.12 65);
+  --success: oklch(0.54 0.12 155);
+  --border: oklch(0.905 0.006 260);
+  --input: oklch(0.645 0.012 260);
+  --ring: oklch(0.57 0.095 186);
+  --sidebar: oklch(0.965 0.004 260);
+  --sidebar-foreground: oklch(0.33 0.014 260);
+  --sidebar-primary: oklch(0.5 0.088 186);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.94 0.03 185);
-  --sidebar-accent-foreground: oklch(0.3 0.06 186);
-  --sidebar-border: oklch(0.91 0.008 247);
-  --sidebar-ring: oklch(0.6 0.1 186);
+  --sidebar-accent: oklch(0.915 0.007 260);
+  --sidebar-accent-foreground: oklch(0.22 0.012 260);
+  --sidebar-border: oklch(0.905 0.006 260);
+  --sidebar-ring: oklch(0.57 0.095 186);
+  /* File types: icons only, always next to the file name. */
+  --file-image: oklch(0.53 0.17 295);
+  --file-video: oklch(0.56 0.18 10);
+  --file-audio: oklch(0.57 0.12 65);
+  --file-document: oklch(0.53 0.12 245);
+  /* Overlays */
+  --glass: oklch(0.985 0.002 260 / 78%);
+  --glass-strong: oklch(1 0 0 / 90%);
+  --scrim: oklch(0.2 0.02 260 / 38%);
+  --shadow-color: oklch(0.25 0.03 260 / 14%);
+  /* Motion: feedback, component, dialog/sheet. */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 260ms;
+  --ease-emphasized: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Layers */
+  --z-bar: 20;
+  --z-nav: 30;
+  --z-dock: 34;
+  --z-selection: 36;
+  /* Space kept free at the bottom of scroll areas for the mobile nav and upload dock. */
+  --nav-h: calc(3.75rem + env(safe-area-inset-bottom));
 }
 
 .dark {
-  --background: oklch(0.16 0.012 255);
-  --foreground: oklch(0.95 0.005 247);
-  --card: oklch(0.2 0.014 255);
-  --card-foreground: oklch(0.95 0.005 247);
-  --popover: oklch(0.21 0.014 255);
-  --popover-foreground: oklch(0.95 0.005 247);
-  --primary: oklch(0.72 0.11 182);
+  --background: oklch(0.175 0.008 260);
+  --foreground: oklch(0.945 0.004 260);
+  --card: oklch(0.21 0.009 260);
+  --card-foreground: oklch(0.945 0.004 260);
+  --popover: oklch(0.235 0.01 260);
+  --popover-foreground: oklch(0.945 0.004 260);
+  --primary: oklch(0.73 0.1 184);
   --primary-foreground: oklch(0.18 0.03 190);
-  --secondary: oklch(0.26 0.014 255);
-  --secondary-foreground: oklch(0.93 0.005 247);
-  --muted: oklch(0.25 0.014 255);
-  --muted-foreground: oklch(0.72 0.015 255);
-  --accent: oklch(0.29 0.04 190);
-  --accent-foreground: oklch(0.93 0.03 182);
-  --destructive: oklch(0.66 0.2 25);
-  --destructive-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.275 0.01 260);
+  --secondary-foreground: oklch(0.93 0.004 260);
+  --muted: oklch(0.26 0.01 260);
+  --muted-foreground: oklch(0.72 0.012 260);
+  --accent: oklch(0.29 0.011 260);
+  --accent-foreground: oklch(0.96 0.004 260);
+  --selected: oklch(0.3 0.04 188);
+  --destructive: oklch(0.68 0.18 25);
+  --destructive-foreground: oklch(0.15 0.02 25);
   --warning: oklch(0.8 0.14 75);
-  --success: oklch(0.72 0.14 155);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.65 0.1 182);
-  --sidebar: oklch(0.18 0.013 255);
-  --sidebar-foreground: oklch(0.88 0.01 247);
-  --sidebar-primary: oklch(0.72 0.11 182);
+  --warning-strong: oklch(0.8 0.14 75);
+  --success: oklch(0.72 0.13 155);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(0.54 0.012 260);
+  --ring: oklch(0.68 0.1 184);
+  --sidebar: oklch(0.2 0.009 260);
+  --sidebar-foreground: oklch(0.86 0.008 260);
+  --sidebar-primary: oklch(0.73 0.1 184);
   --sidebar-primary-foreground: oklch(0.18 0.03 190);
-  --sidebar-accent: oklch(0.27 0.035 190);
-  --sidebar-accent-foreground: oklch(0.95 0.02 182);
-  --sidebar-border: oklch(1 0 0 / 9%);
-  --sidebar-ring: oklch(0.65 0.1 182);
+  --sidebar-accent: oklch(0.28 0.011 260);
+  --sidebar-accent-foreground: oklch(0.96 0.004 260);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.68 0.1 184);
+  --file-image: oklch(0.75 0.12 295);
+  --file-video: oklch(0.74 0.13 10);
+  --file-audio: oklch(0.8 0.11 75);
+  --file-document: oklch(0.76 0.1 240);
+  --glass: oklch(0.175 0.008 260 / 74%);
+  --glass-strong: oklch(0.235 0.01 260 / 88%);
+  --scrim: oklch(0.08 0.01 260 / 60%);
+  --shadow-color: oklch(0 0 0 / 45%);
 }
 
 @theme inline {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", "Noto Sans", sans-serif;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 0.25rem;
+  --radius-md: 0.4286rem;
+  --radius-lg: 0.5714rem;
+  --radius-xl: 0.8571rem;
+  --radius-2xl: 1rem;
+  /* The root is 14px (15px on phones), so the scale is set for 12 / 14 / 15 / 17 / 20px. */
+  --text-xs: 0.8571rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.43;
+  --text-base: 1.0714rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.2143rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.4286rem;
+  --text-xl--line-height: 1.3;
+  --shadow-sm: 0 1px 2px var(--shadow-color);
+  --shadow-md: 0 4px 14px -4px var(--shadow-color), 0 1px 2px var(--shadow-color);
+  --shadow-lg: 0 12px 32px -10px var(--shadow-color), 0 2px 6px -2px var(--shadow-color);
+  --shadow-xl: 0 20px 48px -14px var(--shadow-color), 0 4px 12px -4px var(--shadow-color);
+  --default-transition-duration: var(--motion-fast);
+  --default-transition-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -95,7 +148,14 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-selected: var(--selected);
+  --color-scrim: var(--scrim);
+  --color-file-image: var(--file-image);
+  --color-file-video: var(--file-video);
+  --color-file-audio: var(--file-audio);
+  --color-file-document: var(--file-document);
   --color-warning: var(--warning);
+  --color-warning-strong: var(--warning-strong);
   --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -122,14 +182,16 @@
   }
   /*
    * Compact UI: every Tailwind size is rem-based, so the root font size scales
-   * text and components together. 15px on phones, 14px from 768px up.
+   * text and components together. Percentages (15px phones, 14px from 768px up
+   * at the default setting) keep following the reader's browser font size.
    */
   html {
-    font-size: 15px;
+    font-size: 93.75%;
+    -webkit-text-size-adjust: 100%;
   }
   @media (min-width: 768px) {
     html {
-      font-size: 14px;
+      font-size: 87.5%;
     }
   }
   /* iOS Safari zooms into inputs below 16px: keep form fields at 16px on phones. */
@@ -147,13 +209,83 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  /* Reduced motion: overlays appear at once; only the loading spinner keeps turning. */
+  @media (prefers-reduced-motion: reduce) {
+    *:not(.animate-spin),
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-/* Touch targets stay at least 40×40 px on phones regardless of the root size. */
+/* Touch targets are at least 44×44 px on phones and touch tablets regardless of the root size. */
 @utility tap-target {
-  @media (max-width: 767px) {
-    min-width: 40px;
-    min-height: 40px;
+  @media (max-width: 767px), (pointer: coarse) {
+    min-width: 44px;
+    min-height: 44px;
   }
+}
+
+/*
+ * Glass: only for surfaces that content scrolls under (bars, menus, sheets, dock).
+ * Opaque when blur is unsupported or the reader asks for less transparency.
+ */
+@utility glass {
+  background-color: var(--glass);
+  backdrop-filter: blur(16px) saturate(1.5);
+  @supports not (backdrop-filter: blur(1px)) {
+    background-color: var(--background);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--background);
+    backdrop-filter: none;
+  }
+}
+@utility glass-strong {
+  background-color: var(--glass-strong);
+  backdrop-filter: blur(20px) saturate(1.5);
+  @supports not (backdrop-filter: blur(1px)) {
+    background-color: var(--popover);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--popover);
+    backdrop-filter: none;
+  }
+}
+
+@utility z-bar {
+  z-index: var(--z-bar);
+}
+@utility z-nav {
+  z-index: var(--z-nav);
+}
+@utility z-dock {
+  z-index: var(--z-dock);
+}
+@utility z-selection {
+  z-index: var(--z-selection);
+}
+
+/* Bottom padding of a page: clears the mobile nav (or leaves room for the dock on desktop). */
+@utility page-end {
+  padding-bottom: calc(var(--nav-h) + 5rem);
+  @media (min-width: 768px) {
+    padding-bottom: 6rem;
+  }
+}
+
+/* Phones: the selection toolbar takes the navigation's place; nothing focusable stays underneath. */
+body:has([data-selection-bar]) [data-bottom-nav] {
+  visibility: hidden;
 }

@@ -1,5 +1,7 @@
 import { Activity, Database, Globe, HardDrive, LayoutDashboard, Mail, Settings2, Users } from "lucide-react";
-import { NavLink, Outlet } from "react-router";
+import { useEffect, useRef } from "react";
+import { NavLink, Outlet, useLocation } from "react-router";
+import { TopBar } from "@/components/TopBar";
 import { cn } from "@/lib/utils";
 import { t, type MessageKey } from "@/i18n";
 
@@ -14,37 +16,43 @@ const NAV: { to: string; label: MessageKey; icon: typeof Users; end?: boolean }[
   { to: "/admin/audit", label: "Audit log", icon: Activity },
 ];
 
-/** Admin Console shell: section navigation (scrollable on mobile) + page outlet. */
+/** Admin Console shell: section tabs in the sticky header (scrollable on small screens) + page outlet. */
 export function AdminLayout() {
+  const { pathname } = useLocation();
+  const tabs = useRef<HTMLUListElement>(null);
+  // Keep the current section visible in the scrolling tab row.
+  useEffect(() => {
+    const row = tabs.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (row && tab) row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
+  }, [pathname]);
   return (
-    <div className="mx-auto max-w-6xl pb-24">
-      <div className="px-4 pt-5 pb-2 sm:px-6">
-        <h1 className="text-xl font-semibold tracking-tight">{t("Admin Console")}</h1>
-        <p className="text-sm text-muted-foreground">{t("Members, access, settings and storage for this FileNest.")}</p>
-      </div>
-      <nav aria-label={t("Admin sections")} className="sticky top-0 z-10 border-b bg-background/95 px-2 backdrop-blur sm:px-4">
-        <ul className="flex gap-1 overflow-x-auto">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <li key={to}>
-              <NavLink
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  cn(
-                    "inline-flex h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground",
-                    isActive ? "border-primary text-foreground" : "border-transparent",
-                  )
-                }
-              >
-                <Icon className="size-4" aria-hidden /> {t(label)}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div className="px-4 pt-4 sm:px-6">
+    <>
+      <TopBar title={t("Admin Console")}>
+        <nav aria-label={t("Admin sections")} className="border-t border-border/60 md:px-2">
+          <ul ref={tabs} className="relative flex overflow-x-auto overscroll-x-contain px-1 [scrollbar-width:none]">
+            {NAV.map(({ to, label, icon: Icon, end }) => (
+              <li key={to}>
+                <NavLink
+                  to={to}
+                  end={end}
+                  className={({ isActive }) =>
+                    cn(
+                      "inline-flex h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset max-md:min-h-[44px]",
+                      isActive ? "border-primary text-foreground" : "border-transparent",
+                    )
+                  }
+                >
+                  <Icon className="size-4" aria-hidden /> {t(label)}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </TopBar>
+      <div className="page-end mx-auto max-w-6xl px-3 pt-4 md:px-6 md:pt-5">
         <Outlet />
       </div>
-    </div>
+    </>
   );
 }

@@ -38,7 +38,7 @@ const DENIED: Record<string, MessageKey> = {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-full flex-col bg-muted/40">
+    <div className="flex min-h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <OfflineBanner />
       <div className="flex justify-end gap-1 p-3">
         <LanguageToggle />
@@ -107,7 +107,8 @@ export function LoginPage() {
   const loc = useLocation();
   const cfg = useAuthConfig();
   const err = params.get("error");
-  const from = (loc.state as { from?: string } | null)?.from ?? params.get("return_to") ?? "/";
+  const state = loc.state as { from?: string; expired?: boolean } | null;
+  const from = state?.from ?? params.get("return_to") ?? "/";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -139,6 +140,11 @@ export function LoginPage() {
           <CardDescription>{t("Sign in with the account your Admin invited.")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
+          {state?.expired && !err && !formError ? (
+            <p role="status" className="rounded-lg border bg-muted px-3 py-2 text-sm">
+              {t("Your session has ended. Sign in again to continue where you left off.")}
+            </p>
+          ) : null}
           {err ? <Err>{t(LOGIN_ERRORS[err] ?? "Sign-in failed.")}</Err> : null}
           {!cfg ? <Spinner /> : null}
           {cfg ? <ProviderButtons enabled={cfg} query={`return_to=${encodeURIComponent(from)}`} primary={!cfg.password} /> : null}
@@ -397,7 +403,7 @@ export function NotAuthorizedPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <ShieldAlert className="size-5 text-warning" aria-hidden />
+            <ShieldAlert className="size-5 text-warning-strong" aria-hidden />
             <h1 className="text-xl">{t("No access")}</h1>
           </CardTitle>
           <CardDescription>{t(DENIED[reason] ?? "Your account is not on this FileNest’s member list. Ask an Admin for an invitation.")}</CardDescription>

@@ -20,6 +20,8 @@ export class ApiError extends Error {
 export const UNAUTHENTICATED_EVENT = "filenest:unauthenticated";
 
 export async function api<T>(path: string, opts: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  // Ids from the address bar end up in paths. "..", encoded or not, must never turn one request into another.
+  if (new URL(path, location.origin).pathname !== path.split(/[?#]/)[0]) throw new ApiError(404, "not_found", t("Not found"));
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method !== "GET" && method !== "HEAD") headers["X-CSRF-Token"] = csrfToken;
@@ -38,11 +40,12 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     if ((e as Error).name === "AbortError") throw e;
     throw new ApiError(0, "network", navigator.onLine ? t("Could not reach FileNest. Check your connection.") : t("You are offline."));
   }
-  if (res.status === 401) window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
   const text = await res.text();
   const data = text ? (JSON.parse(text) as unknown) : null;
   if (!res.ok) {
     const err = (data as ApiErrorBody | null)?.error;
+    // Other 401s (wrong code or password when confirming an action) do not end the session.
+    if (res.status === 401 && err?.code === "unauthenticated") window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
     throw new ApiError(res.status, err?.code ?? "http_error", err?.message ?? t("Request failed ({status})", { status: res.status }));
   }
   return data as T;
