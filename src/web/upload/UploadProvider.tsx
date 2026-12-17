@@ -34,6 +34,10 @@ interface Ctx {
 }
 
 const UploadContext = createContext<Ctx | null>(null);
+// Separate contexts: `items` changes on every progress event, and screens that
+// only start uploads or need the count must not re-render with it.
+const ActionsContext = createContext<Pick<Ctx, "enqueue"> | null>(null);
+const ActiveContext = createContext(0);
 export const UPLOADED_EVENT = "filenest:uploaded";
 const CONCURRENCY = 3;
 /** Parallel part uploads per large file. */
@@ -179,6 +183,15 @@ export function UploadProvider({
   const [unfinished, setUnfinished] = useState<ResumableUpload[]>([]);
   const controllers = useRef(new Map<string, AbortController>());
   const running = useRef(new Set<string>());
+
+  // Sign-out or an expired session unmounts this provider: stop every transfer. "Pause" keeps
+  // large uploads on the server, so their owner can continue them after signing in again.
+  useEffect(() => {
+    const live = controllers.current;
+    return () => {
+      for (const c of live.values()) c.abort(PAUSE);
+    };
+  }, []);
 
   const patch = useCallback((key: string, p: Partial<UploadItem>) => {
     setItems((list) => list.map((i) => (i.key === key ? { ...i, ...p } : i)));
@@ -391,7 +404,14 @@ export function UploadProvider({
     () => ({ items, active, unfinished, enqueue, retry, cancel, pause, resume, resumeWithFile, discardUnfinished, clearFinished }),
     [items, active, unfinished, enqueue, retry, cancel, pause, resume, resumeWithFile, discardUnfinished, clearFinished],
   );
-  return <UploadContext.Provider value={value}>{children}</UploadContext.Provider>;
+  const actions = useMemo(() => ({ enqueue }), [enqueue]);
+  return (
+    <ActionsContext.Provider value={actions}>
+      <ActiveContext.Provider value={active}>
+        <UploadContext.Provider value={value}>{children}</UploadContext.Provider>
+      </ActiveContext.Provider>
+    </ActionsContext.Provider>
+  );
 }
 
 export function useUploads() {
@@ -399,3 +419,13 @@ export function useUploads() {
   if (!c) throw new Error("useUploads outside UploadProvider");
   return c;
 }
+
+/** Start uploads without re-rendering on progress. */
+export function useUploadActions() {
+  const c = useContext(ActionsContext);
+  if (!c) throw new Error("useUploadActions outside UploadProvider");
+  return c;
+}
+
+/** Number of uploads queued or running. */
+export const useActiveUploads = () => useContext(ActiveContext);

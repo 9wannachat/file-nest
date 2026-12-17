@@ -1,10 +1,9 @@
-import { ChevronsUpDown, Download, FolderOpen, HardDrive, KeyRound, Languages, LogOut, RefreshCw, Search, Share2, Shield, Trash2, WifiOff } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { ChevronsUpDown, Download, FolderOpen, KeyRound, Languages, LogOut, RefreshCw, Share2, Shield, Trash2, WifiOff } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { USAGE_CHANGED_EVENT, useAuth, useMe } from "@/auth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,9 +16,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Kbd } from "@/components/Kbd";
-import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
 import {
   Sidebar,
   SidebarContent,
@@ -27,25 +23,24 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
-  SidebarInset,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
   SidebarRail,
-  SidebarTrigger,
-  useSidebar,
 } from "@/components/ui/sidebar";
 import { useOnline } from "@/lib/hooks";
-import { formatBytes } from "@/lib/utils";
-import { useInstall, useSwUpdate } from "@/pwa/usePwa";
+import { useSwUpdate } from "@/pwa/usePwa";
 import { UploadPanel } from "@/upload/UploadPanel";
-import { UPLOADED_EVENT, useUploads } from "@/upload/UploadProvider";
-import { CommandPalette, OPEN_PALETTE_EVENT } from "./CommandPalette";
+import { UPLOADED_EVENT, useActiveUploads } from "@/upload/UploadProvider";
+import { BottomNav } from "./BottomNav";
+import { CommandPalette } from "./CommandPalette";
+import { InstallGuideDialog, useInstallAction } from "./InstallGuide";
 import { Logo } from "./Logo";
 import { ThemeSegmented } from "./ThemeToggle";
 import { LanguageRadioItems } from "./LanguageSwitcher";
 import { QuotaBanner, QuotaBar } from "./quota";
+import { ShellActionsProvider, useShellActions } from "./shellActions";
 import { t } from "@/i18n";
 
 export function OfflineBanner() {
@@ -60,7 +55,7 @@ export function OfflineBanner() {
 }
 
 function PwaBar() {
-  const { active } = useUploads();
+  const active = useActiveUploads();
   const { needRefresh, waitingForUploads, applyUpdate } = useSwUpdate(active);
   if (!needRefresh) return null;
   return (
@@ -77,35 +72,17 @@ function PwaBar() {
 }
 
 function InstallItem() {
-  const { canPrompt, showIosHint, install } = useInstall();
-  const [iosOpen, setIosOpen] = useState(false);
-  if (!canPrompt && !showIosHint) return null;
+  const { available, start, dialog } = useInstallAction();
   return (
     <>
-      <SidebarMenuItem>
-        <SidebarMenuButton onClick={() => (canPrompt ? void install() : setIosOpen(true))} tooltip={t("Install app")}>
-          <Download /> <span>{t("Install app")}</span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-      <Dialog open={iosOpen} onOpenChange={setIosOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("Install FileNest on iPhone or iPad")}</DialogTitle>
-            <DialogDescription>{t("Add it to your Home Screen from Safari.")}</DialogDescription>
-          </DialogHeader>
-          <ol className="list-decimal space-y-2 pl-5 text-sm">
-            <li>
-              {t("Tap the")}{" "}<strong>{t("Share")}</strong>{" "}{t("button in Safari’s toolbar.")}
-            </li>
-            <li>
-              {t("Choose")}{" "}<strong>{t("Add to Home Screen")}</strong>.
-            </li>
-            <li>
-              {t("Tap")}{" "}<strong>{t("Add")}</strong>{t(", then open FileNest from your Home Screen.")}
-            </li>
-          </ol>
-        </DialogContent>
-      </Dialog>
+      {available ? (
+        <SidebarMenuItem>
+          <SidebarMenuButton onClick={start} tooltip={t("Install app")}>
+            <Download /> <span>{t("Install app")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      ) : null}
+      <InstallGuideDialog {...dialog} />
     </>
   );
 }
@@ -120,7 +97,7 @@ function NavItem({ to, icon, label, end }: { to: string; icon: ReactNode; label:
   const active = end ? loc.pathname === to || loc.pathname.startsWith("/folders/") : loc.pathname.startsWith(to);
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip={label} size="lg" className="h-10">
+      <SidebarMenuButton asChild isActive={active} tooltip={label} className="h-9 text-sidebar-foreground data-[active=true]:[&>svg]:text-primary">
         <Link to={to} aria-current={active ? "page" : undefined}>
           {icon}
           <span>{label}</span>
@@ -130,37 +107,26 @@ function NavItem({ to, icon, label, end }: { to: string; icon: ReactNode; label:
   );
 }
 
-function UserMenu({ compact }: { compact?: boolean }) {
+function UserMenu() {
   const me = useMe();
-  const { logout } = useAuth();
+  const { signOut } = useShellActions();
   const navigate = useNavigate();
   const display = me.user.name ?? me.user.email;
-  const avatar = (
-    <Avatar className="size-8 rounded-lg">
-      <AvatarFallback className="rounded-lg bg-primary/15 text-primary">{display.slice(0, 1).toUpperCase()}</AvatarFallback>
-    </Avatar>
-  );
   return (
     <DropdownMenu>
-      {compact ? (
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="tap-target rounded-full" aria-label={t("Account: {email}", { email: me.user.email })}>
-            {avatar}
-          </Button>
-        </DropdownMenuTrigger>
-      ) : (
-        <DropdownMenuTrigger asChild>
-          <SidebarMenuButton size="lg" aria-label={t("Account: {email}", { email: me.user.email })} className="data-[state=open]:bg-sidebar-accent">
-            {avatar}
-            <span className="grid flex-1 text-left text-sm leading-tight">
-              <span className="truncate font-medium">{display}</span>
-              <span className="truncate text-xs text-sidebar-foreground/70">{me.user.email}</span>
-            </span>
-            <ChevronsUpDown className="ml-auto size-4" />
-          </SidebarMenuButton>
-        </DropdownMenuTrigger>
-      )}
-      <DropdownMenuContent className="w-60" align="end" side={compact ? "bottom" : "top"}>
+      <DropdownMenuTrigger asChild>
+        <SidebarMenuButton size="lg" aria-label={t("Account: {email}", { email: me.user.email })} className="data-[state=open]:bg-sidebar-accent">
+          <Avatar className="size-8 rounded-lg">
+            <AvatarFallback className="rounded-lg bg-primary/15 text-primary">{display.slice(0, 1).toUpperCase()}</AvatarFallback>
+          </Avatar>
+          <span className="grid flex-1 text-left text-sm leading-tight">
+            <span className="truncate font-medium">{display}</span>
+            <span className="truncate text-xs text-sidebar-foreground/80">{me.user.email}</span>
+          </span>
+          <ChevronsUpDown className="ml-auto size-4" />
+        </SidebarMenuButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-60" align="end" side="top">
         <DropdownMenuLabel className="font-normal">
           <div className="truncate text-sm font-medium">{display}</div>
           <div className="truncate text-xs text-muted-foreground">{me.user.email}</div>
@@ -181,7 +147,7 @@ function UserMenu({ compact }: { compact?: boolean }) {
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void logout()}>
+        <DropdownMenuItem onSelect={signOut}>
           <LogOut />{" "}{t("Sign out")}
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -191,9 +157,6 @@ function UserMenu({ compact }: { compact?: boolean }) {
 
 function AppSidebar() {
   const me = useMe();
-  const { setOpenMobile } = useSidebar();
-  const loc = useLocation();
-  useEffect(() => setOpenMobile(false), [loc.pathname, setOpenMobile]);
   return (
     <Sidebar collapsible="icon" aria-label={t("Main")}>
       <SidebarHeader>
@@ -202,7 +165,7 @@ function AppSidebar() {
             <SidebarMenuButton size="lg" asChild>
               <Link to="/" aria-label={t("FileNest home")}>
                 <Logo className="size-8 shrink-0" />
-                <span className="text-base font-semibold tracking-tight">
+                <span className="text-base font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
                   File<span className="text-primary">Nest</span>
                 </span>
               </Link>
@@ -260,41 +223,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [refreshSilently]);
 
   return (
-    <SidebarProvider className="h-svh min-h-0">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
-      >
-        {t("Skip to content")}
-      </a>
-      <AppSidebar />
-      <SidebarInset className="min-h-0 overflow-hidden">
-        <OfflineBanner />
-        <PwaBar />
-        <QuotaBannerForMe />
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 sm:px-4">
-          <SidebarTrigger aria-label={t("Toggle navigation")} className="tap-target" />
-          <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-5" />
-          <Button
-            variant="outline"
-            className="h-9 max-w-md flex-1 justify-start gap-2 text-muted-foreground"
-            onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
-            aria-label={t("Search files")}
-          >
-            <Search className="size-4" />
-            <span className="truncate">{t("Search files…")}</span>
-            <Kbd className="ml-auto hidden sm:inline-flex">⌘K</Kbd>
-          </Button>
-          <div className="ml-auto md:hidden">
-            <UserMenu compact />
-          </div>
-        </header>
-        <main id="main" className="min-h-0 flex-1 overflow-y-auto" tabIndex={-1}>
-          {children}
-        </main>
-      </SidebarInset>
-      <UploadPanel />
-      <CommandPalette />
-    </SidebarProvider>
+    <ShellActionsProvider>
+      <SidebarProvider className="h-dvh min-h-0">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-popover focus:px-3 focus:py-2 focus:shadow-lg"
+        >
+          {t("Skip to content")}
+        </a>
+        <AppSidebar />
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] max-md:pl-[env(safe-area-inset-left)]">
+          <OfflineBanner />
+          <PwaBar />
+          <QuotaBannerForMe />
+          {/* Pages render their own sticky TopBar, so content scrolls under it. */}
+          <main id="main" data-scroll-root className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none" tabIndex={-1}>
+            {children}
+          </main>
+        </div>
+        <UploadPanel />
+        <BottomNav />
+        <CommandPalette />
+      </SidebarProvider>
+    </ShellActionsProvider>
   );
 }

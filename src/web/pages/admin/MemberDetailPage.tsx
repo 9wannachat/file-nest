@@ -49,7 +49,7 @@ function BanDialog({ open, name, onClose, onBan }: { open: boolean; name: string
   };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="md:max-w-md">
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{t("Ban")}{" "}{name}?</DialogTitle>
@@ -91,7 +91,7 @@ export function MemberDetailPage() {
   const { id = "" } = useParams();
   const me = useMe();
   const run = useReauth();
-  const { data, error, loading, reload } = useApi<Detail>(`/api/admin/members/${id}`);
+  const { data, error, loading, reload } = useApi<Detail>(`/api/admin/members/${encodeURIComponent(id)}`);
   const [banOpen, setBanOpen] = useState(false);
   const [confirm, setConfirm] = useState<null | { title: string; body: string; label: string; fn: () => Promise<unknown>; ok: string }>(null);
   const [resetUrl, setResetUrl] = useState<string | null>(null);
@@ -360,7 +360,7 @@ export function MemberDetailPage() {
         }}
       />
       <Dialog open={!!resetUrl} onOpenChange={(o) => !o && setResetUrl(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="md:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("Password reset link")}</DialogTitle>
             <DialogDescription>{t("Send this to")}{" "}{m.email}{" "}{t("through a trusted channel. It works once and expires in 30 minutes.")}</DialogDescription>

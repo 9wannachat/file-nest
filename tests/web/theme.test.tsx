@@ -57,7 +57,7 @@ describe("ThemeProvider", () => {
     expect(localStorage.getItem("filenest-theme")).toBe("light");
     expect(Object.keys(localStorage)).toEqual(["filenest-theme"]);
     expect(document.cookie).toContain("fn_theme=light");
-    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute("content")).toBe("#0f766e");
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute("content")).toBe("#f9fafb");
   });
 
   it("restores the saved choice", () => {

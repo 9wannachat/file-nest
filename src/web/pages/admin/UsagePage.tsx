@@ -146,10 +146,10 @@ export function UsagePage() {
                     />
                   </TableCell>
                   <TableCell className="max-w-64">
-                    <Link to={`/admin/members/${m.id}`} className="block truncate font-medium hover:underline">
-                      {m.name ?? m.email}
+                    <Link to={`/admin/members/${m.id}`} className="flex min-h-[44px] flex-col justify-center hover:underline">
+                      <span className="truncate font-medium">{m.name ?? m.email}</span>
+                      <span className="truncate text-xs text-muted-foreground">{m.email}</span>
                     </Link>
-                    <span className="block truncate text-xs text-muted-foreground">{m.email}</span>
                   </TableCell>
                   <TableCell>
                     <div className="grid gap-1">

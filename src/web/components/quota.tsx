@@ -21,7 +21,7 @@ export function QuotaBar({ user, className }: { user: Me["user"]; className?: st
   const trashPct = q.unlimited || user.quotaBytes <= 0 ? 0 : Math.min(usedPct, (q.trashed / user.quotaBytes) * 100);
   return (
     <div className={cn("grid gap-1.5", className)}>
-      <div className="flex items-center gap-2 text-xs opacity-80">
+      <div className="flex items-center gap-2 text-xs opacity-90">
         <HardDrive className="size-3.5" aria-hidden />{" "}{t("Storage")}
       </div>
       {q.unlimited ? null : (
@@ -31,7 +31,7 @@ export function QuotaBar({ user, className }: { user: Me["user"]; className?: st
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(usedPct)}
-          className="relative h-2 overflow-hidden rounded-full bg-muted"
+          className="relative h-1.5 overflow-hidden rounded-full bg-foreground/10"
         >
           <div
             className={cn(
@@ -45,7 +45,7 @@ export function QuotaBar({ user, className }: { user: Me["user"]; className?: st
           ) : null}
         </div>
       )}
-      <p className="text-xs opacity-75">
+      <p className="text-xs opacity-90">
         {q.unlimited ? t("{usedBytes} used · no limit", { usedBytes: formatBytes(user.usedBytes) }) : t("{used} of {quota} used", { used: formatBytes(user.usedBytes), quota: formatBytes(user.quotaBytes) })}
         {q.trashed > 0 ? t(" · {trashed} in trash", { trashed: formatBytes(q.trashed) }) : ""}
       </p>
@@ -66,7 +66,7 @@ export function QuotaBanner({ user }: { user: Me["user"] }) {
         q.level === "critical" ? "bg-destructive/15 text-foreground" : "bg-warning/20 text-foreground",
       )}
     >
-      <AlertTriangle className={cn("size-4 shrink-0", q.level === "critical" ? "text-destructive" : "text-warning")} aria-hidden />
+      <AlertTriangle className={cn("size-4 shrink-0", q.level === "critical" ? "text-destructive" : "text-warning-strong")} aria-hidden />
       <span className="flex-1">
         {full ? t("Your storage is full. New uploads are blocked.") : t("You’ve used {pct}% of your storage.", { pct: Math.round(q.pct) })}{" "}
         {q.trashed > 0 ? t("Emptying the trash frees {trashed}.", { trashed: formatBytes(q.trashed) }) : t("Delete files you no longer need, or ask an Admin for more space.")}
