@@ -339,3 +339,53 @@ export const systemSettings = sqliteTable("system_settings", {
   updatedAt: integer("updated_at").notNull(),
   updatedBy: text("updated_by"),
 });
+
+// ---------- OAuth for the remote MCP endpoint ----------
+
+export const oauthClients = sqliteTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  redirectUris: text("redirect_uris").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+export type OauthClient = typeof oauthClients.$inferSelect;
+
+export const oauthGrants = sqliteTable("oauth_grants", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  clientId: text("client_id").notNull(),
+  redirectHost: text("redirect_host").notNull(),
+  scopes: text("scopes").notNull(),
+  createdAt: integer("created_at").notNull(),
+  lastUsedAt: integer("last_used_at"),
+  expiresAt: integer("expires_at").notNull(),
+  revokedAt: integer("revoked_at"),
+  windowStart: integer("window_start"),
+  windowCount: integer("window_count").notNull(),
+});
+export type OauthGrant = typeof oauthGrants.$inferSelect;
+
+export const oauthRequests = sqliteTable("oauth_requests", {
+  id: text("id").primaryKey(),
+  clientId: text("client_id").notNull(),
+  redirectUri: text("redirect_uri").notNull(),
+  scopes: text("scopes").notNull(),
+  state: text("state"),
+  codeChallenge: text("code_challenge").notNull(),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  decidedAt: integer("decided_at"),
+  grantId: text("grant_id"),
+  codeHash: text("code_hash"),
+  codeExpiresAt: integer("code_expires_at"),
+  codeUsedAt: integer("code_used_at"),
+});
+
+export const oauthTokens = sqliteTable("oauth_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  grantId: text("grant_id").notNull(),
+  kind: text("kind", { enum: ["access", "refresh"] }).notNull(),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  replacedBy: text("replaced_by"),
+});

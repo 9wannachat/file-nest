@@ -4,6 +4,7 @@ import type { AppEnv } from "../env.ts";
 import { authOf, appOrigin, requireSameOrigin, requireUser, sessionOf } from "../auth/middleware.ts";
 import { account } from "./account.ts";
 import { admin } from "./admin.ts";
+import { oauthConsent } from "./oauth.ts";
 import { getSettings, mfaRequired } from "../services/settings.ts";
 import * as tokens from "../services/tokens.ts";
 import { fileFor } from "../authz.ts";
@@ -183,5 +184,6 @@ api.post("/uploads/:id/parts", async (c) => c.json(await presignParts(storageCtx
 api.get("/uploads/:id/parts", async (c) => c.json(await uploadedParts(storageCtx(c), authOf(c).user, idParam(c))));
 
 // ---- account security & admin console ----
+api.route("/oauth", oauthConsent); // consent page + connected apps
 api.route("/account", account);
 api.route("/admin", admin);

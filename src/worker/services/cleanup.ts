@@ -11,6 +11,7 @@ import { files, multipartAborts, oauthStates, objectDeletions, shareUnlockAttemp
 import { log } from "../lib/log.ts";
 import { purgeExpiredSessions } from "../auth/session.ts";
 import { purgeAuthLeftovers } from "./authn.ts";
+import { purgeOauth } from "./oauth.ts";
 import { getSettings } from "./settings.ts";
 import { HAS_SIGN_IN_SQL } from "./members.ts";
 import { purgeTrashRoots } from "./drive.ts";
@@ -140,6 +141,7 @@ export async function runCleanup(ctx: StorageCtx) {
   await purgeExpiredSessions(db, now);
   await db.delete(oauthStates).where(lt(oauthStates.expiresAt, now));
   await purgeAuthLeftovers(db, now);
+  await purgeOauth(db, now);
   // Lift timed bans that have ended.
   await db.run(sql`UPDATE users SET
       status = CASE WHEN ${HAS_SIGN_IN_SQL} THEN 'active' ELSE 'invited' END,

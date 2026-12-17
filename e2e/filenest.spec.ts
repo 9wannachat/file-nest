@@ -1,5 +1,7 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { execFileSync } from "node:child_process";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
@@ -130,6 +132,56 @@ test("settings: create and revoke an API token", async ({ page, request }) => {
   await page.getByRole("button", { name: "Revoke e2e token" }).click();
   await expect(page.getByText("Revoked").first()).toBeVisible();
   expect((await request.get("/api/folders/root", { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(401);
+});
+
+test("remote MCP: sign in through the link, allow, use a tool, disconnect", async ({ page, request }) => {
+  const callback = "http://127.0.0.1:9777/callback";
+  await page.route(`${callback}**`, (r) => r.fulfill({ contentType: "text/html", body: "<h1>back in the app</h1>" }));
+  // `request` has no browser cookies: it plays the MCP client.
+  const unauth = await request.post("/mcp", { data: {} });
+  expect(unauth.status()).toBe(401);
+  expect(unauth.headers()["www-authenticate"]).toContain("/.well-known/oauth-protected-resource/mcp");
+  const meta = (await (await request.get("/.well-known/oauth-authorization-server")).json()) as Record<string, string>;
+  const { client_id } = (await (await request.post(meta.registration_endpoint!, { data: { client_name: "E2E Claude", redirect_uris: [callback] } })).json()) as { client_id: string };
+  const verifier = "e2e-verifier-".padEnd(64, "x");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const q = new URLSearchParams({ response_type: "code", client_id, redirect_uri: callback, code_challenge: challenge, code_challenge_method: "S256", state: "s1", resource: "http://localhost:8789/mcp" });
+
+  // Signed out: the link leads to sign-in, which returns to the consent page.
+  await page.goto(`${meta.authorization_endpoint}?${q}`);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  const href = await page.getByRole("link", { name: /Continue with/ }).first().getAttribute("href");
+  const returnTo = new URL(href!, "http://localhost:8789").searchParams.get("return_to")!;
+  expect(returnTo).toMatch(/^\/connect\?request=/);
+  await page.goto(`/auth/dev-login?email=admin%40example.test&return_to=${encodeURIComponent(returnTo)}`);
+  await expect(page.getByRole("heading", { name: "Connect E2E Claude?" })).toBeVisible();
+  // Switching accounts keeps the request.
+  await page.getByRole("button", { name: "Use another account" }).click();
+  await page.waitForURL(/\/login\?return_to=/);
+  await expect(page.getByRole("link", { name: /Continue with/ }).first()).toHaveAttribute("href", href!);
+  await page.goto(`/auth/dev-login?email=admin%40example.test&return_to=${encodeURIComponent(returnTo)}`);
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "back in the app" })).toBeVisible();
+  const back = new URL(page.url());
+  expect(back.searchParams.get("state")).toBe("s1");
+
+  const tok = (await (
+    await request.post(meta.token_endpoint!, { form: { grant_type: "authorization_code", client_id, code: back.searchParams.get("code")!, redirect_uri: callback, code_verifier: verifier } })
+  ).json()) as { access_token: string };
+  const client = new Client({ name: "e2e", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("http://localhost:8789/mcp"), { requestInit: { headers: { Authorization: `Bearer ${tok.access_token}` } } }));
+  const name = `from-ai-${Date.now()}.md`;
+  const up = await client.callTool({ name: "upload_file", arguments: { name, content: "# hello", contentType: "text/markdown" } });
+  expect(up.isError).toBeFalsy();
+  await client.close();
+
+  await page.goto("/");
+  await expect(page.getByRole("listitem", { name: `File ${name}` })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByLabel("Connector address", { exact: true })).toHaveValue("http://localhost:8789/mcp");
+  await page.getByRole("button", { name: "Disconnect E2E Claude" }).click();
+  await expect(page.getByText("No connected apps")).toBeVisible();
+  expect((await request.post("/mcp", { data: {}, headers: { Authorization: `Bearer ${tok.access_token}` } })).status()).toBe(401);
 });
 
 test("offline shows status without cached file lists", async ({ page, context }) => {

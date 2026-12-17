@@ -38,7 +38,7 @@ function PasswordForm({ has, onDone }: { has: boolean; onDone: () => void }) {
     try {
       const r = await run(() => api("/api/account/password", { method: "PUT", body: { newPassword: pw } }));
       if (r !== undefined) {
-        toast.success(has ? t("Password changed. Other sessions were signed out.") : t("Password set"));
+        toast.success(has ? t("Password changed. Other sessions were signed out and connected apps disconnected.") : t("Password set"));
         setPw("");
         setPw2("");
         onDone();
@@ -161,7 +161,7 @@ function ConnectedMethods({ data, onChange }: { data: AccountInfo; onChange: () 
   );
 }
 
-export function SecurityCard() {
+export function SecurityCard({ onPasswordChanged }: { onPasswordChanged?: () => void }) {
   const run = useReauth();
   const { data, error, loading, reload } = useApi<AccountInfo>("/api/account");
   const [newCodes, setNewCodes] = useState<string[] | null>(null);
@@ -203,7 +203,7 @@ export function SecurityCard() {
                   : t("Add a password to also sign in with your email address.")}
               </p>
               {editingPw ? (
-                <PasswordForm has={data.hasPassword} onDone={() => (setEditingPw(false), void reload())} />
+                <PasswordForm has={data.hasPassword} onDone={() => (setEditingPw(false), void reload(), onPasswordChanged?.())} />
               ) : (
                 <Button variant="outline" className="w-fit" onClick={() => setEditingPw(true)}>
                   <KeyRound /> {data.hasPassword ? t("Change password") : t("Set a password")}

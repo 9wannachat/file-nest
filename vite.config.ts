@@ -67,7 +67,7 @@ export default defineConfig({
         // because no runtimeCaching rule exists for it.
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest,woff2}"],
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/s\//, /^\/__dev\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/s\//, /^\/mcp$/, /^\/\.well-known\//, /^\/__dev\//],
         runtimeCaching: [],
         cleanupOutdatedCaches: true,
         clientsClaim: false,

@@ -164,6 +164,25 @@ export interface ApiTokenInfo {
   revokedAt: number | null;
 }
 
+/** What the consent page shows about an app asking to connect (/api/oauth/requests/:id). */
+export interface ConnectRequest {
+  clientName: string;
+  redirectHost: string;
+  loopback: boolean;
+  scopes: string[];
+}
+
+/** An app connected to the remote MCP endpoint. */
+export interface ConnectedApp {
+  id: string;
+  name: string;
+  redirectHost: string;
+  scopes: string[];
+  createdAt: number;
+  lastUsedAt: number | null;
+  expiresAt: number;
+}
+
 export type SignInProvider = "google" | "microsoft" | "github";
 export const SIGN_IN_PROVIDERS: SignInProvider[] = ["google", "microsoft", "github"];
 export const PROVIDER_LABELS: Record<SignInProvider, string> = { google: "Google", microsoft: "Microsoft", github: "GitHub" };

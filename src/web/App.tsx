@@ -18,6 +18,7 @@ import { PublicLinksPage } from "@/pages/admin/PublicLinksPage";
 import { StoragePage } from "@/pages/admin/StoragePage";
 import { UsagePage } from "@/pages/admin/UsagePage";
 import { InvitePage, LoginPage, MfaPage, NotAuthorizedPage, ResetPasswordPage } from "@/pages/AuthPages";
+import { ConnectErrorPage, ConnectPage } from "@/pages/ConnectPage";
 import { MfaEnrollmentScreen } from "@/pages/MfaEnrollmentScreen";
 import { PasswordChangeScreen } from "@/pages/PasswordChangeScreen";
 import { ReauthProvider } from "@/components/reauth";
@@ -33,6 +34,7 @@ function Protected() {
   const { state, refresh } = useAuth();
   const online = useOnline();
   const loc = useLocation();
+  if (loc.pathname === "/connect" && new URLSearchParams(loc.search).has("error")) return <ConnectErrorPage />;
   if (state.status === "loading") {
     return (
       <div className="flex h-full items-center justify-center">
@@ -61,6 +63,7 @@ function Protected() {
   const me = state.me;
   if (me.passwordChangeRequired) return <PasswordChangeScreen />;
   if (me.mfa?.setupRequired) return <MfaEnrollmentScreen />;
+  if (loc.pathname === "/connect") return <ConnectPage />;
   return (
     <UploadProvider maxBytes={me.limits.maxUploadBytes} remainingBytes={quotaState(me.user).remaining} resumable>
       <AppShell>

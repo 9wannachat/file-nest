@@ -13,7 +13,7 @@ Self-hosted file manager for you and your team, running entirely on **your own C
 - **Large files**: files of 64 MiB or more upload in parts (4 at a time) straight to R2, can be paused and resumed, survive dropped connections, and continue after a reload or browser restart by choosing the same file again (up to ≈5 TB per file)
 - Preview images, video, audio, PDF and text **streamed through the Worker** (Range/seek supported). R2 is never exposed to browsers for reads.
 - Private by default. Share a file with specific members (view and download), or create a revocable public link (`/s/<token>`), optionally protected by a password.
-- **AI assistants via MCP**: a local MCP server lets Claude Code, Claude Desktop and other MCP clients download files into a working folder, process them with local tools (e.g. ffmpeg), and upload results back.
+- **AI assistants via MCP**: add `https://<your-domain>/mcp` to Claude or another MCP app and allow it in the browser (OAuth, no token to copy). For large files, a local MCP server lets Claude Code, Claude Desktop and other MCP clients download files into a working folder, process them with local tools (e.g. ffmpeg), and upload results back.
 - Several R2 buckets, even in **different Cloudflare accounts**. The Admin chooses which one receives new uploads, without redeploying.
 - Installable PWA. Only the app shell is cached; files and data are never stored offline.
 - English or Thai interface (switch in the account menu, Settings or the sign-in page; shared-file pages follow it); Light, Dark or System theme; shadcn/ui interface with a collapsible sidebar, ⌘K search, list/grid views, sorting and multi-select.
@@ -24,6 +24,7 @@ Self-hosted file manager for you and your team, running entirely on **your own C
 Browser ── same origin ──► Cloudflare Worker (Hono)
    React SPA (static assets)      /auth/*  Google OIDC, sessions in D1
                                   /api/*   Drive, uploads, sharing, admin
+                                  /mcp     AI assistants (OAuth tokens only)
                                   /s/*     public share links
 Worker ── S3 API ──► R2 bucket(s)          D1: users, sessions, folders, files,
 Browser ── presigned PUT (staging key only) ─► R2     shares, upload sessions, storage targets, audit
@@ -219,6 +220,32 @@ Each R2 target has its own **capacity**; FileNest's total storage is the **sum**
 
 ## AI assistants (MCP)
 
+There are two ways to connect an assistant. Most people only need the first.
+
+### Connect with a link (remote MCP)
+
+Every FileNest serves an MCP endpoint at `https://<your-domain>/mcp`. There is nothing to install and no token to copy.
+
+1. Copy the address from **Settings → Connect an AI assistant (MCP)**.
+2. Add it to your app: in Claude, add a custom connector with that URL; in Claude Code:
+
+```bash
+claude mcp add --transport http filenest https://files.example.com/mcp
+```
+
+3. Your browser opens FileNest. Sign in as usual (including 2FA), check who is asking, choose whether it may upload, and press **Allow**.
+
+Tools: `list_folder`, `search_files`, `list_shared`, `get_file_info`, `read_file_content` (first 1 MiB of text, images up to 5 MB); plus `create_folder` and `upload_file` (up to 1 MiB) if you allowed uploads. It cannot touch files on your computer; use the local server below for video and other large files.
+
+- Connections act as you but **cannot** share, delete, trash, rename/move or use admin features. Disconnect an app any time in Settings. Changing your password, a ban, a password reset link or **Revoke API tokens** by an Admin ends them too.
+- Sign-in uses OAuth 2.1: self-registered public clients, PKCE (S256), single-use codes (60 s), access tokens for 1 hour and refresh tokens for 30 days that change on every use. Reusing an old code or refresh token ends the connection. Only SHA-256 hashes are stored, and the tokens work on `/mcp` only.
+- Redirect addresses must be `https`, or `http` on localhost. Apps that use their own URL scheme cannot connect.
+- claude.ai connects from Anthropic's servers, so the domain must be reachable from the internet (Cloudflare Access in front of `/mcp`, `/auth/oauth/*` or `/.well-known/*` blocks it).
+- Registration is open by design, with hourly limits per network. For public deployments, also add a Cloudflare rate limiting rule for `/auth/oauth/*`.
+- Upgrading: run the remote migration (`0010`) and regenerate `wrangler.jsonc` or add `"/mcp"` and `"/.well-known/*"` to `run_worker_first`.
+
+### Local server for large files
+
 `packages/mcp` is a **local** MCP server (stdio). It runs on your computer, talks to FileNest with a personal access token, and reads/writes only inside one working folder.
 
 1. In FileNest: account menu → **API tokens** → create a token (choose whether it may upload). Copy it once.
@@ -334,6 +361,7 @@ pnpm e2e
 | PWA install and standalone on Chromium; iOS Safari steps; Google Sign-In on devices | 🟡 manifest/SW verified locally; install and devices not yet tested |
 | Offline shows status, no cached file list; no file reads via cache after logout; PWA update waits for uploads | ✅ E2E (offline, cache contents) · update deferral implemented, not E2E-tested |
 | API tokens + MCP: list, inline image, download, path-escape refusal, upload | ✅ local (stdio MCP → Worker → local D1 → fake R2) · 🟡 real Claude Desktop/Code client |
+| Remote MCP: discovery, registration, sign-in and consent, PKCE, refresh rotation and replay, read/upload tools, disconnect | ✅ local + E2E (MCP SDK client) · 🟡 real claude.ai / Claude Desktop / mobile connector on a deployed domain |
 | Password links: locked page, unlock in a real browser, cookie invalidation, lockout | ✅ local + E2E · 🟡 PBKDF2 CPU time on real Workers |
 | Password sign-up via invitation, TOTP 2FA (enroll, sign in, recovery codes, replay protection), admin ban/reset/settings | ✅ local + E2E · 🟡 real authenticator apps on phones, PBKDF2 limits/CPU on deployed Workers |
 | Storage limits: member quota/unlimited, trash counted, Empty trash, per-R2 capacity summed with automatic placement, warnings, pre-check, usage page | ✅ local + E2E · 🟡 real multi-account R2 |

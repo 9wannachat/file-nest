@@ -32,6 +32,8 @@ describe("PWA data hygiene", () => {
     const cfg = readFileSync("vite.config.ts", "utf8");
     expect(cfg).toMatch(/runtimeCaching:\s*\[\]/);
     for (const p of ["api", "auth", "s"]) expect(cfg).toContain(`/^\\/${p}\\//`);
+    expect(cfg).toContain("/^\\/mcp$/");
+    expect(cfg).toContain("/^\\/\\.well-known\\//");
   });
 });
 

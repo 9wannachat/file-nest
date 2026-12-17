@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { formatDate } from "@/lib/utils";
+import { ConnectedAppsCard } from "./ConnectedAppsCard";
 import { SecurityCard } from "./SecurityCard";
 import { t } from "@/i18n";
 
@@ -50,6 +51,8 @@ export function SettingsPage() {
   const [write, setWrite] = useState(true);
   const [days, setDays] = useState("90");
   const [busy, setBusy] = useState(false);
+  // Changing the password disconnects apps: remount the card to show that.
+  const [appsVersion, setAppsVersion] = useState(0);
   const [created, setCreated] = useState<string | null>(null);
 
   const create = async (e: FormEvent) => {
@@ -94,7 +97,8 @@ export function SettingsPage() {
       <PageHeader title={t("Settings")} description={t("Appearance, security and API tokens.")} />
       <div className="grid gap-4 px-4 sm:px-6">
         <AppearanceCard />
-        <SecurityCard />
+        <SecurityCard onPasswordChanged={() => setAppsVersion((v) => v + 1)} />
+        <ConnectedAppsCard key={appsVersion} onCopy={copy} />
 
         <Card>
           <CardHeader>
@@ -193,9 +197,9 @@ export function SettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>{t("Use with an AI assistant (MCP)")}</CardTitle>
+            <CardTitle>{t("Large files: local MCP server")}</CardTitle>
             <CardDescription>
-              {t("Save the token in a file only you can read, then add the FileNest MCP server to your assistant. It downloads into and uploads from one working folder only.")}
+              {t("To process big files such as video on this computer, run the local MCP server with an API token saved in a file only you can read. It downloads into and uploads from one working folder only.")}
             </CardDescription>
           </CardHeader>
           <CardContent>

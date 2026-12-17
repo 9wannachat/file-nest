@@ -2,7 +2,7 @@ import { ArrowLeft, Ban, Copy, KeyRound, LogOut, ShieldOff, ShieldCheck, Undo2 }
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
-import { PROVIDER_LABELS, type AdminMember, type AuditEvent } from "@shared/types";
+import { PROVIDER_LABELS, type AdminMember, type AuditEvent, type ConnectedApp } from "@shared/types";
 import { useMe } from "@/auth";
 import { ConfirmDialog } from "@/components/dialogs";
 import { useReauth } from "@/components/reauth";
@@ -24,6 +24,7 @@ import { t } from "@/i18n";
 interface Detail {
   member: AdminMember;
   sessions: { id: string; createdAt: number; lastSeenAt: number; authMethod: string | null; userAgent: string | null }[];
+  connections: ConnectedApp[];
   tokens: { id: string; name: string; scopes: string[]; createdAt: number; lastUsedAt: number | null; expiresAt: number; revokedAt: number | null }[];
   publicLinks: { id: string; fileName: string; createdAt: number; passwordProtected: boolean }[];
   activity: AuditEvent[];
@@ -245,8 +246,8 @@ export function MemberDetailPage() {
             </Button>
             <Button
               variant="outline"
-              disabled={!data.tokens.some((t) => !t.revokedAt)}
-              onClick={() => setConfirm({ title: t("Revoke all API tokens?"), body: t("Tools such as the MCP server will stop working until new tokens are created."), label: t("Revoke"), fn: () => api(`${base}/revoke-tokens`, { method: "POST" }), ok: t("Tokens revoked") })}
+              disabled={!data.tokens.some((t) => !t.revokedAt) && !data.connections.length}
+              onClick={() => setConfirm({ title: t("Revoke all API tokens and connected apps?"), body: t("AI assistants and other tools stop working until the member connects them again."), label: t("Revoke"), fn: () => api(`${base}/revoke-tokens`, { method: "POST" }), ok: t("Tokens revoked") })}
             >
               <KeyRound />{" "}{t("Revoke API tokens")}
             </Button>
@@ -311,7 +312,12 @@ export function MemberDetailPage() {
                   </Badge>
                 </li>
               ))}
-              {!data.tokens.length ? <li className="py-2 text-muted-foreground">{t("No API tokens.")}</li> : null}
+              {data.connections.map((a) => (
+                <li key={a.id} className="py-2">
+                  {t("Connected app: {name}", { name: a.name })}
+                </li>
+              ))}
+              {!data.tokens.length && !data.connections.length ? <li className="py-2 text-muted-foreground">{t("No API tokens.")}</li> : null}
             </ul>
             <div className="text-muted-foreground">
               {data.publicLinks.length}{" "}{t("active public link(s).")}{" "}

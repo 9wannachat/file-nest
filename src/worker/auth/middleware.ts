@@ -1,5 +1,6 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
+import type { User } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { HttpError } from "../lib/errors.ts";
 import { timingSafeEqual } from "../lib/crypto.ts";
@@ -83,6 +84,14 @@ export const requireSameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
   return next();
 };
 
+/** Account policy that also applies when a member acts through a token (PAT or MCP connection). */
+export async function requireTokenOwner(c: Context<AppEnv>, user: User) {
+  if (mfaRequired(await getSettings(c.get("db"), c.get("config")), user) && !user.totpEnabledAt) {
+    throw new HttpError(403, "mfa_setup_required", "Set up two-factor authentication in FileNest before using API tokens");
+  }
+  if (user.mustChangePassword) throw new HttpError(403, "password_change_required", "Change your temporary password in FileNest first");
+}
+
 /**
  * Require an active member, by cookie session (+ CSRF on unsafe methods) or by
  * personal access token (scoped, allowlisted endpoints). Never both at once.
@@ -103,10 +112,7 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
       throw new HttpError(401, "invalid_token", "Invalid, expired or revoked token");
     }
     if (!hasScope(r.token, scope)) throw new HttpError(403, "insufficient_scope", `Token lacks scope ${scope}`);
-    if (mfaRequired(await getSettings(c.get("db"), c.get("config")), r.user) && !r.user.totpEnabledAt) {
-      throw new HttpError(403, "mfa_setup_required", "Set up two-factor authentication in FileNest before using API tokens");
-    }
-    if (r.user.mustChangePassword) throw new HttpError(403, "password_change_required", "Change your temporary password in FileNest first");
+    await requireTokenOwner(c, r.user);
     c.set("auth", { user: r.user, token: r.token });
     return next();
   }
