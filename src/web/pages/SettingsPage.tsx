@@ -2,7 +2,8 @@ import { Copy, KeyRound, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { ApiTokenInfo } from "@shared/types";
-import { EmptyState, ErrorState, PageHeader, Spinner } from "@/components/states";
+import { EmptyState, ErrorState, Spinner } from "@/components/states";
+import { TopBar } from "@/components/TopBar";
 import { ThemeSegmented } from "@/components/ThemeToggle";
 import { LanguagePicker } from "@/components/LanguageSwitcher";
 import { Badge } from "@/components/ui/badge";
@@ -21,10 +22,10 @@ import { ConnectedAppsCard } from "./ConnectedAppsCard";
 import { SecurityCard } from "./SecurityCard";
 import { t } from "@/i18n";
 
-function statusOf(tg: ApiTokenInfo): { label: string; variant: "secondary" | "outline" | "destructive" } {
+function statusOf(tg: ApiTokenInfo): { active?: boolean; label: string; variant: "secondary" | "outline" | "destructive" } {
   if (tg.revokedAt) return { label: t("Revoked"), variant: "destructive" };
   if (tg.expiresAt <= Date.now()) return { label: t("Expired"), variant: "outline" };
-  return { label: t("Active"), variant: "secondary" };
+  return { active: true, label: t("Active"), variant: "secondary" };
 }
 
 function AppearanceCard() {
@@ -93,9 +94,9 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl pb-24">
-      <PageHeader title={t("Settings")} description={t("Appearance, security and API tokens.")} />
-      <div className="grid gap-4 px-4 sm:px-6">
+    <>
+      <TopBar title={t("Settings")} />
+      <div className="page-end mx-auto grid max-w-3xl gap-4 px-3 pt-4 md:px-6 md:pt-6">
         <AppearanceCard />
         <SecurityCard onPasswordChanged={() => setAppsVersion((v) => v + 1)} />
         <ConnectedAppsCard key={appsVersion} onCopy={copy} />
@@ -145,7 +146,7 @@ export function SettingsPage() {
             {loading && !data ? <Spinner /> : null}
             {data && !data.tokens.length ? <EmptyState icon={<KeyRound />} title={t("No tokens yet")} /> : null}
             {data?.tokens.length ? (
-              <div className="rounded-md border">
+              <div className="border-t">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -179,7 +180,7 @@ export function SettingsPage() {
                           <TableCell className="hidden text-muted-foreground md:table-cell">{formatDate(tg.expiresAt)}</TableCell>
                           <TableCell className="hidden text-muted-foreground md:table-cell">{tg.lastUsedAt ? formatDate(tg.lastUsedAt) : t("Never")}</TableCell>
                           <TableCell className="text-right">
-                            {st.label === "Active" ? (
+                            {st.active ? (
                               <Button variant="outline" size="sm" onClick={() => void revoke(tg)} aria-label={t("Revoke {name}", { name: tg.name })}>
                                 <Trash2 />{" "}{t("Revoke")}
                               </Button>
@@ -221,7 +222,7 @@ export function SettingsPage() {
       </div>
 
       <Dialog open={!!created} onOpenChange={(o) => !o && setCreated(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="md:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("Copy your new token")}</DialogTitle>
             <DialogDescription>{t("It won’t be shown again. Store it somewhere safe.")}</DialogDescription>
@@ -240,6 +241,6 @@ export function SettingsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

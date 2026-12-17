@@ -16,7 +16,7 @@ import {
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/utils";
 import { useTheme } from "@/theme";
-import { fileIcon } from "./FileList";
+import { fileIcon } from "./FileIcon";
 import { t } from "@/i18n";
 
 export const OPEN_PALETTE_EVENT = "filenest:open-palette";

@@ -21,24 +21,24 @@ interface Overview {
   capacity: { capBytes: number | null; membersNearQuota: number; membersOverQuota: number };
 }
 
+/** One cell of the summary strip. */
 function Stat({ icon, label, value, hint, to }: { icon: ReactNode; label: string; value: ReactNode; hint?: ReactNode; to?: string }) {
   const body = (
-    <Card className="h-full gap-2 py-4 transition-colors hover:bg-accent/40">
-      <CardHeader className="px-4">
-        <CardDescription className="flex items-center gap-2 [&_svg]:size-4">
-          {icon} {label}
-        </CardDescription>
-        <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
-      </CardHeader>
-      {hint ? <CardContent className="px-4 text-xs text-muted-foreground">{hint}</CardContent> : null}
-    </Card>
+    <>
+      <span className="flex items-center gap-2 text-xs text-muted-foreground [&_svg]:size-4">
+        {icon} {label}
+      </span>
+      <span className="text-xl font-semibold tabular-nums">{value}</span>
+      {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+    </>
   );
+  const cls = "flex flex-col gap-1 bg-card p-4";
   return to ? (
-    <Link to={to} className="rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+    <Link to={to} className={`${cls} outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset`}>
       {body}
     </Link>
   ) : (
-    body
+    <div className={cls}>{body}</div>
   );
 }
 
@@ -50,7 +50,7 @@ export function OverviewPage() {
   const mfaPct = data.users.total ? Math.round((n(data.users.mfa) / data.users.total) * 100) : 0;
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
         <Stat
           icon={<Users />}
           label={t("Members")}

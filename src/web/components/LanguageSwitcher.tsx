@@ -57,8 +57,8 @@ export function LanguagePicker() {
           aria-checked={locale === value}
           onClick={() => setLocale(value)}
           className={cn(
-            "rounded-lg border p-3 text-sm outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            locale === value && "border-primary bg-accent text-accent-foreground",
+            "min-h-[44px] rounded-lg border px-3 text-sm outline-none transition-colors md:min-h-9 hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            locale === value && "border-primary bg-selected",
           )}
         >
           {label}

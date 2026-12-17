@@ -8,7 +8,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 export type Theme = "light" | "dark" | "system";
 export const THEME_STORAGE_KEY = "filenest-theme";
 export const THEME_COOKIE = "fn_theme";
-const THEME_COLOR = { light: "#0f766e", dark: "#11151f" } as const;
+/** Browser/status bar color = the page background (--background). Keep in sync with public/theme-init.js. */
+export const THEME_COLOR = { light: "#f9fafb", dark: "#0e1114" } as const;
 
 function readStored(): Theme {
   try {

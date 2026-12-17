@@ -54,8 +54,12 @@ export default defineConfig({
         start_url: "/",
         scope: "/",
         display: "standalone",
-        theme_color: "#0f766e",
-        background_color: "#f8fafc",
+        theme_color: "#f9fafb",
+        background_color: "#f9fafb",
+        shortcuts: [
+          { name: "Shared with me", url: "/shared", icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }] },
+          { name: "Trash", url: "/trash", icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }] },
+        ],
         icons: [
           { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
           { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

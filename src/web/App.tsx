@@ -1,5 +1,6 @@
-import { WifiOff } from "lucide-react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
+import { FileQuestion, WifiOff } from "lucide-react";
+import { lazy, Suspense, useEffect } from "react";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/auth";
@@ -7,16 +8,6 @@ import { AppShell, OfflineBanner } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, Spinner } from "@/components/states";
 import { useOnline } from "@/lib/hooks";
-import { AdminLayout } from "@/pages/admin/AdminLayout";
-import { AdminSettingsPage } from "@/pages/admin/AdminSettingsPage";
-import { AuditPage } from "@/pages/admin/AuditPage";
-import { InvitationsPage } from "@/pages/admin/InvitationsPage";
-import { MemberDetailPage } from "@/pages/admin/MemberDetailPage";
-import { MembersPage } from "@/pages/admin/MembersPage";
-import { OverviewPage } from "@/pages/admin/OverviewPage";
-import { PublicLinksPage } from "@/pages/admin/PublicLinksPage";
-import { StoragePage } from "@/pages/admin/StoragePage";
-import { UsagePage } from "@/pages/admin/UsagePage";
 import { InvitePage, LoginPage, MfaPage, NotAuthorizedPage, ResetPasswordPage } from "@/pages/AuthPages";
 import { ConnectErrorPage, ConnectPage } from "@/pages/ConnectPage";
 import { MfaEnrollmentScreen } from "@/pages/MfaEnrollmentScreen";
@@ -24,16 +15,34 @@ import { PasswordChangeScreen } from "@/pages/PasswordChangeScreen";
 import { ReauthProvider } from "@/components/reauth";
 import { DrivePage } from "@/pages/DrivePage";
 import { SearchPage, SharedPage, TrashPage } from "@/pages/ListPages";
-import { SettingsPage } from "@/pages/SettingsPage";
 import { UploadProvider } from "@/upload/UploadProvider";
 import { quotaState } from "@/components/quota";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { TopBar } from "@/components/TopBar";
 import { t, useLocale } from "@/i18n";
 
-function Protected() {
+// Loaded on demand: most visits only need the file screens.
+const AdminRoutes = lazy(() => import("@/pages/admin/AdminRoutes"));
+const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+
+function PageLoading() {
+  return (
+    <div className="flex h-full items-center justify-center">
+      <Spinner />
+    </div>
+  );
+}
+
+export function Protected() {
   useLocale();
   const { state, refresh } = useAuth();
   const online = useOnline();
   const loc = useLocation();
+  const failed = state.status === "error";
+  useEffect(() => {
+    if (failed && online) refresh(); // back online: continue without a tap
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online]);
   if (loc.pathname === "/connect" && new URLSearchParams(loc.search).has("error")) return <ConnectErrorPage />;
   if (state.status === "loading") {
     return (
@@ -59,7 +68,12 @@ function Protected() {
       </div>
     );
   }
-  if (state.status === "anon") return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
+  if (state.status === "anon") {
+    // After a deliberate sign-out the next person may be someone else: keep the page, but no search terms, folder or file ids.
+    const personal = /^\/(search|folders|admin\/members)\b/.test(loc.pathname);
+    const from = !state.signedOut ? loc.pathname + loc.search : personal ? "/" : loc.pathname;
+    return <Navigate to="/login" replace state={{ from, expired: state.expired }} />;
+  }
   const me = state.me;
   if (me.passwordChangeRequired) return <PasswordChangeScreen />;
   if (me.mfa?.setupRequired) return <MfaEnrollmentScreen />;
@@ -67,30 +81,32 @@ function Protected() {
   return (
     <UploadProvider maxBytes={me.limits.maxUploadBytes} remainingBytes={quotaState(me.user).remaining} resumable>
       <AppShell>
-        <Routes>
-          <Route index element={<DrivePage />} />
-          <Route path="folders/:folderId" element={<DrivePage />} />
-          <Route path="shared" element={<SharedPage />} />
-          <Route path="trash" element={<TrashPage />} />
-          <Route path="search" element={<SearchPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          {me.user.role === "admin" ? (
-            <Route path="admin" element={<AdminLayout />}>
-              <Route index element={<OverviewPage />} />
-              <Route path="members" element={<MembersPage />} />
-              <Route path="members/:id" element={<MemberDetailPage />} />
-              <Route path="usage" element={<UsagePage />} />
-              <Route path="invitations" element={<InvitationsPage />} />
-              <Route path="links" element={<PublicLinksPage />} />
-              <Route path="settings" element={<AdminSettingsPage />} />
-              <Route path="storage" element={<StoragePage />} />
-              <Route path="audit" element={<AuditPage />} />
-            </Route>
-          ) : (
-            <Route path="admin/*" element={<Navigate to="/" replace />} />
-          )}
-          <Route path="*" element={<EmptyState icon={<WifiOff />} title={t("Page not found")} />} />
-        </Routes>
+        <ErrorBoundary resetKey={loc.pathname}>
+          <Suspense fallback={<PageLoading />}>
+            <Routes>
+              <Route index element={<DrivePage />} />
+              <Route path="folders/:folderId" element={<DrivePage />} />
+              <Route path="shared" element={<SharedPage />} />
+              <Route path="trash" element={<TrashPage />} />
+              <Route path="search" element={<SearchPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="admin/*" element={me.user.role === "admin" ? <AdminRoutes /> : <Navigate to="/" replace />} />
+              <Route
+                path="*"
+                element={
+                  <>
+                    <TopBar title={t("Page not found")} />
+                    <EmptyState icon={<FileQuestion />} title={t("There is nothing at this address")}>
+                      <Button asChild variant="outline">
+                        <Link to="/">{t("Go to My Drive")}</Link>
+                      </Button>
+                    </EmptyState>
+                  </>
+                }
+              />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
       </AppShell>
     </UploadProvider>
   );
@@ -118,7 +134,7 @@ export function App() {
           <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
           <Route path="/*" element={<Protected />} />
         </Routes>
-        <Toaster position="top-center" richColors closeButton />
+        <Toaster position="top-center" richColors closeButton mobileOffset={{ top: "calc(env(safe-area-inset-top) + 8px)" }} />
         </ReauthProvider>
         </TooltipProvider>
       </AuthProvider>

@@ -1,4 +1,4 @@
-import { Download, Eye, FolderInput, Pencil, RotateCcw, Share2, Trash2, X, XCircle } from "lucide-react";
+import { Download, Eye, FolderInput, Info, Pencil, RotateCcw, Share2, Trash2, X, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -8,13 +8,17 @@ import { api, errorMessage } from "@/lib/api";
 import { itemKey, type ItemAction } from "./FileList";
 import { withListParams } from "./listControls";
 import { USAGE_CHANGED_EVENT } from "@/auth";
-import { ConfirmDialog, MoveDialog, NameDialog, PreviewDialog, ShareDialog } from "./dialogs";
+import { ConfirmDialog, MoveDialog, NameDialog } from "./dialogs";
+import { PreviewViewer } from "./PreviewViewer";
+import { ShareDialog } from "./ShareDialog";
+import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 
 export type ListMode = "drive" | "shared" | "trash" | "search";
 
 const path = (i: DriveItem) => (i.kind === "folder" ? `/api/folders/${i.id}` : `/api/files/${i.id}`);
-const owned = (i: DriveItem) => i.kind === "folder" || i.isOwner;
+const BULK = "tap-target max-md:h-12 max-md:flex-col max-md:gap-0.5 max-md:px-3 max-md:text-xs";
+export const owned = (i: DriveItem) => i.kind === "folder" || i.isOwner;
 
 function download(file: FileItem) {
   const a = document.createElement("a");
@@ -64,7 +68,14 @@ async function runAll(items: DriveItem[], fn: (i: DriveItem) => Promise<unknown>
  * Actions, dialogs and multi-select for a list. `items` lets `?preview=<fileId>`
  * (used by the command palette) open the preview for an item in the list.
  */
-export function useItemActions(mode: ListMode, reload: () => void, items: DriveItem[] = [], loaded = true) {
+export function useItemActions(
+  mode: ListMode,
+  reload: () => void,
+  items: DriveItem[] = [],
+  loaded = true,
+  /** Adds a "Details" action. */
+  onDetails?: (item: DriveItem) => void,
+) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [rename, setRename] = useState<DriveItem | null>(null);
@@ -123,22 +134,31 @@ export function useItemActions(mode: ListMode, reload: () => void, items: DriveI
     else setPreview(item);
   };
 
+  const openPreview = (item: DriveItem) => {
+    if (mode !== "trash" && item.kind === "file") setPreview(item);
+  };
+  const details = (item: DriveItem): ItemAction[] =>
+    onDetails ? [{ id: "details", label: t("Details"), icon: <Info />, onSelect: () => onDetails(item) }] : [];
+
   const actionsFor = (item: DriveItem): ItemAction[] => {
     if (mode === "trash") {
       return [
         { id: "restore", label: t("Restore"), icon: <RotateCcw />, onSelect: () => void act(() => api(`${path(item)}/restore`, { method: "POST" }), t("Restored “{name}”", { name: item.name })) },
+        ...details(item),
         { id: "purge", label: t("Delete forever"), icon: <XCircle />, destructive: true, separatorBefore: true, onSelect: () => setPurge([item]) },
       ];
     }
     const list: ItemAction[] = [];
     if (item.kind === "file") {
-      list.push({ id: "preview", label: t("Preview"), icon: <Eye />, onSelect: () => setPreview(item) });
+      list.push({ id: "preview", label: t("Preview"), icon: <Eye />, shortcut: t("Space"), onSelect: () => setPreview(item) });
       list.push({ id: "download", label: t("Download"), icon: <Download />, onSelect: () => download(item) });
       if (owned(item)) list.push({ id: "share", label: t("Share"), icon: <Share2 />, onSelect: () => setShare(item) });
     }
+    if (!owned(item)) list.push(...details(item));
     if (owned(item)) {
       list.push({ id: "rename", label: t("Rename"), icon: <Pencil />, shortcut: "F2", onSelect: () => setRename(item), separatorBefore: item.kind === "file" });
       list.push({ id: "move", label: t("Move to…"), icon: <FolderInput />, onSelect: () => setMove([item]) });
+      list.push(...details(item));
       list.push({
         id: "trash",
         label: t("Move to trash"),
@@ -150,6 +170,23 @@ export function useItemActions(mode: ListMode, reload: () => void, items: DriveI
       });
     }
     return list;
+  };
+
+  const moveTo = async (list: DriveItem[], dest: string | null) => {
+    const patch = (it: DriveItem) => api(path(it), { method: "PATCH", body: it.kind === "folder" ? { parentId: dest } : { folderId: dest } });
+    if (list.length === 1) {
+      await patch(list[0]!);
+      toast.success(t("Moved “{name}”", { name: list[0]!.name }));
+    } else {
+      await runAll(list, patch, t("Moved"));
+      clear();
+    }
+    reload();
+  };
+  /** Drag and drop: skips items that are already in the target folder. */
+  const dropItems = (list: DriveItem[], dest: string | null) => {
+    const moving = list.filter((i) => owned(i) && (i.kind === "folder" ? i.parentId : i.folderId) !== dest);
+    if (moving.length) void moveTo(moving, dest).catch((e) => toast.error(errorMessage(e)));
   };
 
   const selectedItems = items.filter((i) => selected.has(itemKey(i)));
@@ -168,33 +205,40 @@ export function useItemActions(mode: ListMode, reload: () => void, items: DriveI
 
   const bulkBar =
     canSelect && selectedItems.length ? (
+      // Phones: takes the place of the bottom navigation. Larger screens: floating toolbar.
       <div
         role="toolbar"
+        data-selection-bar
         aria-label={t("Selection actions")}
-        className="sticky top-0 z-10 mx-2 mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 shadow-sm sm:mx-4"
+        className="glass-strong fixed inset-x-0 bottom-0 z-selection flex h-(--nav-h) animate-in items-center gap-1 border-t px-2 pb-[env(safe-area-inset-bottom)] duration-[var(--motion-base)] fade-in-0 slide-in-from-bottom-4 md:inset-x-auto md:bottom-5 md:left-1/2 md:h-auto md:-translate-x-1/2 md:rounded-xl md:border md:p-1.5 md:shadow-lg"
       >
-        <Button size="icon" variant="ghost" aria-label={t("Clear selection")} onClick={clear}>
+        <Button size="icon" variant="ghost" className="tap-target" aria-label={t("Clear selection")} onClick={clear}>
           <X />
         </Button>
-        <span className="mr-auto text-sm font-medium" aria-live="polite">
-          {selectedItems.length}{" "}{t("selected")}
+        <span className="mr-auto min-w-0 truncate pr-2 text-sm font-medium whitespace-nowrap tabular-nums md:pr-4" aria-live="polite">
+          {t("{n} selected", { n: selectedItems.length })}
         </span>
         {mode === "trash" ? (
           <>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void bulk((i) => api(`${path(i)}/restore`, { method: "POST" }), t("Restored"))}>
-              <RotateCcw />{" "}{t("Restore")}
+            <Button variant="ghost" className={BULK} disabled={busy} onClick={() => void bulk((i) => api(`${path(i)}/restore`, { method: "POST" }), t("Restored"))}>
+              <RotateCcw /> {t("Restore")}
             </Button>
-            <Button size="sm" variant="destructive" disabled={busy} onClick={() => setPurge(selectedItems)}>
-              <XCircle />{" "}{t("Delete forever")}
+            <Button variant="ghost" className={cn(BULK, "text-destructive hover:text-destructive")} disabled={busy} onClick={() => setPurge(selectedItems)}>
+              <XCircle /> {t("Delete forever")}
             </Button>
           </>
         ) : selectedItems.every(owned) ? (
           <>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => setMove(selectedItems)}>
-              <FolderInput />{" "}{t("Move")}
+            <Button variant="ghost" className={BULK} disabled={busy} onClick={() => setMove(selectedItems)}>
+              <FolderInput /> {t("Move")}
             </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void bulk((i) => api(`${path(i)}/trash`, { method: "POST" }), t("Moved to trash"))}>
-              <Trash2 />{" "}{t("Trash")}
+            <Button
+              variant="ghost"
+              className={cn(BULK, "text-destructive hover:text-destructive")}
+              disabled={busy}
+              onClick={() => void bulk((i) => api(`${path(i)}/trash`, { method: "POST" }), t("Moved to trash"))}
+            >
+              <Trash2 /> {t("Trash")}
             </Button>
           </>
         ) : (
@@ -221,21 +265,11 @@ export function useItemActions(mode: ListMode, reload: () => void, items: DriveI
         itemName={move && move.length > 1 ? t("{n} items", { n: move.length }) : (move?.[0]?.name ?? "")}
         excludeFolderIds={(move ?? []).filter((i) => i.kind === "folder").map((i) => i.id)}
         onClose={() => setMove(null)}
-        onMove={async (dest) => {
-          const list = move ?? [];
-          if (list.length === 1) {
-            const it = list[0]!;
-            await api(path(it), { method: "PATCH", body: it.kind === "folder" ? { parentId: dest } : { folderId: dest } });
-            toast.success(t("Moved “{name}”", { name: it.name }));
-          } else {
-            await runAll(list, (it) => api(path(it), { method: "PATCH", body: it.kind === "folder" ? { parentId: dest } : { folderId: dest } }), t("Moved"));
-            clear();
-          }
-          reload();
-        }}
+        onMove={(dest) => moveTo(move ?? [], dest)}
       />
-      <ShareDialog file={share} onClose={() => setShare(null)} onChanged={reload} />
-      <PreviewDialog file={shownPreview} onClose={closePreview} />
+      {/* Remounted per file: a late response for one file must not show up under another. */}
+      <ShareDialog key={share?.id ?? "none"} file={share} onClose={() => setShare(null)} onChanged={reload} />
+      <PreviewViewer file={shownPreview} onClose={closePreview} onShare={setShare} />
       <ConfirmDialog
         open={!!purge}
         title={t("Delete forever?")}
@@ -260,6 +294,11 @@ export function useItemActions(mode: ListMode, reload: () => void, items: DriveI
   return {
     actionsFor,
     open,
+    preview: openPreview,
+    share: setShare,
+    download,
+    dropItems,
+    selectedItems,
     dialogs,
     bulkBar,
     selection: canSelect ? { selected, onSelectedChange: setSelected } : {},

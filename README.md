@@ -16,7 +16,7 @@ Self-hosted file manager for you and your team, running entirely on **your own C
 - **AI assistants via MCP**: add `https://<your-domain>/mcp` to Claude or another MCP app and allow it in the browser (OAuth, no token to copy). For large files, a local MCP server lets Claude Code, Claude Desktop and other MCP clients download files into a working folder, process them with local tools (e.g. ffmpeg), and upload results back.
 - Several R2 buckets, even in **different Cloudflare accounts**. The Admin chooses which one receives new uploads, without redeploying.
 - Installable PWA. Only the app shell is cached; files and data are never stored offline.
-- English or Thai interface (switch in the account menu, Settings or the sign-in page; shared-file pages follow it); Light, Dark or System theme; shadcn/ui interface with a collapsible sidebar, ⌘K search, list/grid views, sorting and multi-select.
+- English or Thai interface (switch in the account menu, Settings or the sign-in page; shared-file pages follow it); Light, Dark or System theme; shadcn/ui interface with a collapsible sidebar, ⌘K search, list/grid views, sorting, type filter, details panel, drag-to-move and multi-select. Phones get a bottom navigation and bottom sheets.
 
 ## Architecture
 
@@ -294,7 +294,7 @@ In the Share dialog, after creating a public link, choose **Add password** (8–
 ## PWA
 
 - Served from the app origin (`/manifest.webmanifest`, `/sw.js`). HTTPS is required in production.
-- An **Install app** button appears when the browser offers an install prompt. On iOS Safari it shows *Share → Add to Home Screen* instructions. It is hidden when FileNest is already running standalone.
+- An **Install app** button appears when the browser offers an install prompt. On iPhone, iPad, Android and Safari on Mac without a prompt it shows the steps instead. It is hidden when FileNest is already running standalone.
 - Only the app shell (JS/CSS/HTML/icons) is cached. `/api`, `/auth`, `/s`, previews and downloads are always network-only.
 - Offline: the app shows that an internet connection is needed. A failed upload shows **Retry**.
 - When an update is available, an **Update** banner appears. If uploads are running, the reload waits until they finish.

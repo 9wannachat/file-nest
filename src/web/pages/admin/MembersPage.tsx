@@ -97,7 +97,7 @@ export function MembersPage() {
               {data.members.map((m) => (
                 <TableRow key={m.id} className="cursor-pointer" onClick={() => navigate(`/admin/members/${m.id}`)}>
                   <TableCell className="max-w-72">
-                    <Link to={`/admin/members/${m.id}`} className="flex items-center gap-3 outline-none focus-visible:underline">
+                    <Link to={`/admin/members/${m.id}`} className="flex min-h-[44px] items-center gap-3 outline-none focus-visible:underline">
                       <Avatar className="size-8">
                         <AvatarFallback className="text-xs">{(m.name ?? m.email).slice(0, 1).toUpperCase()}</AvatarFallback>
                       </Avatar>
