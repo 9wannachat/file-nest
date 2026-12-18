@@ -17,6 +17,8 @@ export type AuditAction =
   | "share.link_password_clear"
   | "token.create"
   | "token.revoke"
+  | "oauth.connect"
+  | "oauth.disconnect"
   | "settings.update"
   | "auth.password_change"
   | "auth.password_reset"

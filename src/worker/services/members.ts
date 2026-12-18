@@ -5,6 +5,7 @@ import { badRequest, conflict, HttpError, notFound } from "../lib/errors.ts";
 import { escapeLike } from "../lib/names.ts";
 import { revokeUserSessions } from "../auth/session.ts";
 import { auditInsert } from "./audit.ts";
+import { revokeAllGrants } from "./oauth.ts";
 import { getSettings } from "./settings.ts";
 import { isProvider, type ExternalIdentity, type Provider } from "../auth/providers.ts";
 import { atomicBatch } from "../db/client.ts";
@@ -295,7 +296,10 @@ export async function updateMember(
     }),
   ]);
   if ((upd as unknown as { meta: { changes: number } }).meta.changes !== 1) throw conflict("last_admin", "At least one active Admin is required");
-  if (next.status === "disabled") await revokeUserSessions(db, id);
+  if (next.status === "disabled") {
+    await revokeUserSessions(db, id);
+    await revokeAllGrants(db, id, now); // enabling the account again must not revive connected apps
+  }
   const updated = await db.select().from(users).where(eq(users.id, id)).get();
   return memberDto(updated!);
 }

@@ -549,6 +549,8 @@ export async function abortUpload(ctx: StorageCtx, user: User, uploadId: string)
       .set({ state: "aborted", closedAt: now })
       .where(and(eq(uploadSessions.id, s.id), eq(uploadSessions.state, "pending"))),
     enqueueDelete(db, s.storageId, s.stagingKey, "aborted", Math.max(now, stagingSafeAfter(s)), now),
+    // A finalize that failed after the copy leaves the final object behind (the job skips referenced keys).
+    enqueueDelete(db, s.storageId, s.finalKey, "aborted", now + LEASE_MS + 60_000, now),
     ...(s.multipartId ? [enqueueAbort(db, s, now)] : []),
   ]);
   if (s.multipartId) {

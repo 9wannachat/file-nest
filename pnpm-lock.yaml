@@ -166,6 +166,9 @@ importers:
 
   .:
     dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.2
+        version: 1.32.2(supports-color@10.2.2)(zod@4.6.7)
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20

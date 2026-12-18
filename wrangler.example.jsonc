@@ -24,7 +24,7 @@
   // before static assets / SPA fallback.
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/auth/*", "/s/*", "/__dev/*"]
+    "run_worker_first": ["/api/*", "/auth/*", "/s/*", "/mcp", "/.well-known/*", "/__dev/*"]
   },
 
   // One central D1 database. Replace database_id after `wrangler d1 create filenest`.

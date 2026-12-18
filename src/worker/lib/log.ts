@@ -3,6 +3,8 @@
  * cookies, Authorization headers, presigned URLs or secrets.
  */
 const PATTERNS: [RegExp, string][] = [
+  // Failed queries carry their bound values (file names, search terms, OAuth state).
+  [/\bparams:[\s\S]*$/, "params: [redacted]"],
   [/X-Amz-[A-Za-z-]+=[^&\s"']+/g, "X-Amz-[redacted]"],
   [/(x-amz-[a-z-]+:\s*)[^\s"']+/gi, "$1[redacted]"],
   [/Credential=[^,\s"']+/g, "Credential=[redacted]"],
@@ -11,6 +13,7 @@ const PATTERNS: [RegExp, string][] = [
   [/\/s\/[A-Za-z0-9_-]{16,}/g, "/s/[token]"],
   [/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[redacted]"],
   [/((?:__Host-)?fn_[a-z]+=)[^;\s"']+/g, "$1[redacted]"],
+  [/fn(?:pat|mcpr?)_[A-Za-z0-9_-]+/g, "[token]"],
   [/(code|state|code_verifier|id_token|access_token|refresh_token|client_secret)=[^&\s"']+/g, "$1=[redacted]"],
 ];
 

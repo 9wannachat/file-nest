@@ -25,6 +25,7 @@ import {
   verifySecondFactor,
 } from "../services/authn.ts";
 import { auditInsert } from "../services/audit.ts";
+import { revokeAllGrants } from "../services/oauth.ts";
 import { getSettings, mfaRequired, providerEnabled } from "../services/settings.ts";
 import { identitiesOf } from "../services/members.ts";
 import { configuredMap, isProvider, PROVIDERS, type Provider } from "../auth/providers.ts";
@@ -150,7 +151,7 @@ account.post("/reauth", async (c) => {
   return c.json({ ok: true, reauthUntil: t + 10 * 60_000 });
 });
 
-/** Set or change the password. Changing an existing one needs recent auth; other sessions are signed out. */
+/** Set or change the password. Changing an existing one needs recent auth; other sessions are signed out and connected apps disconnected. */
 account.put("/password", async (c) => {
   const { session } = sessionOf(c);
   const db = c.get("db");
@@ -177,6 +178,8 @@ account.put("/password", async (c) => {
       .set({ ...h, passwordUpdatedAt: t, updatedAt: t, mustChangePassword: false, tempPasswordExpiresAt: null })
       .where(eq(users.id, user.id)),
     db.delete(sessions).where(and(eq(sessions.userId, user.id), ne(sessions.id, session.id))),
+    // Whoever had the old password may have connected an app with it.
+    revokeAllGrants(db, user.id, t),
     auditInsert(db, t, user.id, "auth.password_change", "user", user.id, { firstPassword: !user.passwordHash }),
   ]);
   await clearAttempts(db, "login-account", await attemptKey(user.email));

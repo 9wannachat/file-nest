@@ -18,6 +18,7 @@ import { createPasswordReset, disableTotp } from "../services/authn.ts";
 import { createInvitation, listInvitations, revokeInvitation } from "../services/invitations.ts";
 import * as members from "../services/members.ts";
 import { getSettings, updateSettings } from "../services/settings.ts";
+import { listGrants, revokeAllGrants } from "../services/oauth.ts";
 import { configuredMap, isProvider } from "../auth/providers.ts";
 import * as storage from "../services/storage.ts";
 import { idParam, jsonBody, now, storageCtx } from "./util.ts";
@@ -187,6 +188,7 @@ admin.get("/members/:id", async (c) => {
     member: memberRow(row),
     sessions: sess,
     tokens: toks.map((x) => ({ ...x, scopes: x.scopes.split(" ") })),
+    connections: await listGrants(db, u.id, t),
     publicLinks: links.map((l) => ({ ...l, passwordProtected: !!l.passwordProtected })),
     activity,
   });
@@ -236,6 +238,7 @@ admin.post("/members/:id/ban", async (c) => {
     db.delete(sessions).where(eq(sessions.userId, u.id)),
     db.delete(mfaChallenges).where(eq(mfaChallenges.userId, u.id)),
     db.update(apiTokens).set({ revokedAt: t }).where(and(eq(apiTokens.userId, u.id), isNull(apiTokens.revokedAt))),
+    revokeAllGrants(db, u.id, t),
     auditInsert(db, t, actor.id, "member.ban", "user", u.id, { until, reasonLength: reason.length }),
   ]);
   return c.json({ ok: true });
@@ -270,6 +273,7 @@ admin.post("/members/:id/revoke-tokens", async (c) => {
   const u = await nonRootTarget(c);
   await db.batch([
     db.update(apiTokens).set({ revokedAt: t }).where(and(eq(apiTokens.userId, u.id), isNull(apiTokens.revokedAt))),
+    revokeAllGrants(db, u.id, t),
     auditInsert(db, t, authOf(c).user.id, "member.tokens_revoke", "user", u.id),
   ]);
   return c.json({ ok: true });

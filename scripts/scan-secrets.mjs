@@ -15,6 +15,7 @@ const RULES = [
   ["session cookie value", /__Host-fn_session=[A-Za-z0-9_-]{30,}/],
   ["share link token", /\/s\/[A-Za-z0-9_-]{43}\b/],
   ["FileNest personal access token", /\bfnpat_[A-Za-z0-9_-]{43}\b/],
+  ["FileNest MCP connection token", /\bfnmcpr?_[A-Za-z0-9_-]{43}\b/],
 ];
 // Deterministic test-only key (bytes 0..31) used by tests and the isolated E2E stack.
 const ALLOW = [/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=/];

@@ -36,7 +36,7 @@ const DENIED: Record<string, MessageKey> = {
   link_required: "You already have a FileNest account with this email. Sign in the usual way, then connect this provider in Settings.",
 };
 
-function Shell({ children }: { children: ReactNode }) {
+export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <OfflineBanner />

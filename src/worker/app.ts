@@ -6,6 +6,8 @@ import { HttpError } from "./lib/errors.ts";
 import { log, safePath } from "./lib/log.ts";
 import { api } from "./routes/api.ts";
 import { authRoutes } from "./routes/auth.ts";
+import { mcpRoutes } from "./routes/mcp.ts";
+import { oauthRoutes, wellKnown } from "./routes/oauth.ts";
 import { shareRoutes } from "./routes/share.ts";
 
 export function defaultDeps(): Deps {
@@ -29,7 +31,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
   });
 
   app.route("/api", api);
+  app.route("/auth/oauth", oauthRoutes);
   app.route("/auth", authRoutes);
+  app.route("/mcp", mcpRoutes);
+  app.route("/.well-known", wellKnown);
   app.route("/s", shareRoutes);
 
   app.notFound((c) =>

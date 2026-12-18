@@ -1,5 +1,5 @@
 # FileNest — agent guide
-Self-hosted file manager: one repo, one Cloudflare Worker (Hono) serving the React UI, `/api`, `/auth` and `/s` share links. Code: `src/worker`, `src/web`, `src/shared`, `packages/mcp`, `migrations/`, `tests/{worker,web}`, `e2e/`.
+Self-hosted file manager: one repo, one Cloudflare Worker (Hono) serving the React UI, `/api`, `/auth`, `/mcp` and `/s` share links. Code: `src/worker`, `src/web`, `src/shared`, `packages/mcp`, `migrations/`, `tests/{worker,web}`, `e2e/`.
 
 ## Workflow (mandatory, skill `plan-guard`)
 1. **Analyze** read-only. 2. **Propose** (Thai if the owner writes Thai): problem, files, impact, test method; mark what needs real Cloudflare/Google/device. 3. **Wait** for `ทำเลย` / `confirm` / `go ahead`; questions ≠ approval. 4. **Implement** approved scope only; scope grows ⇒ re-propose.
@@ -27,10 +27,11 @@ Setup `pnpm install && pnpm setup:local` · Dev `pnpm dev` (app :8788, fake R2 :
 - Sessions: SHA-256 in D1, `HttpOnly; Secure; SameSite=Lax`, rotated on login; CSRF header + Origin on state changes. All sign-ins end in `finishLogin` (`routes/auth.ts`; MFA challenge `fn_mfa`, `needsMfaSetup`).
 - `reserveAttempt` BEFORE verifying passwords/MFA/re-auth; unknown accounts run PBKDF2 (dummy hash); generic login errors.
 - PAT `fnpat_`: SHA-256, shown once, expiring, revocable, rate-limited; Bearer only for `auth/middleware.ts#TOKEN_ROUTES` (read/list/download, create folder, upload) — never add share/delete/rename/move/admin/token routes without a plan; cookie + Bearer ⇒ 400.
+- Remote MCP (`routes/mcp.ts`) accepts only OAuth access tokens `fnmcp_` (`services/oauth.ts`), which never work on `/api`; PATs never work on `/mcp`. OAuth: PKCE S256, redirect URI exact (loopback port may vary), single-use 60 s codes, rotating refresh `fnmcpr_`, replay ⇒ grant revoked, SHA-256 only. Consent only via `/api/oauth/*` (session + CSRF). Anything that revokes PATs, and a password change, also calls `revokeAllGrants`. No share/delete/rename/move/admin tools; write tools only with `files:write`.
 - Admin (`routes/admin.ts`): session-only, sensitive actions `recent()` (10 min); never private file names/contents. Correlated subqueries use literal `"users"."id"` (Drizzle drops the table prefix).
 - D1: parameterized only, ≤100 params/statement (subqueries over big `IN`), `atomicBatch` for atomic multi-statement raw SQL. Migrations append-only; keep `db/schema.ts` in sync (`tests/worker/schema.test.ts`).
 - Logs via `lib/log.ts`; never log tokens, cookies, presigned URLs, secrets.
-- PWA caches app shell only; `/api`, `/auth`, `/s` network-only; no user data in Cache Storage/IndexedDB/Web Storage. Only Web Storage key: `filenest-theme` (`tests/web/storage-hygiene.test.ts`); `fn_theme` / `fn_lang` cookies ⇒ only `light`/`dark` / `en`/`th` on the share page; `public/theme-init.js` (no inline script).
+- PWA caches app shell only; `/api`, `/auth`, `/s`, `/mcp`, `/.well-known` network-only; no user data in Cache Storage/IndexedDB/Web Storage. Only Web Storage key: `filenest-theme` (`tests/web/storage-hygiene.test.ts`); `fn_theme` / `fn_lang` cookies ⇒ only `light`/`dark` / `en`/`th` on the share page; `public/theme-init.js` (no inline script).
 - UI: shadcn/ui (`npx shadcn@latest add`, rewrite `cn` import to `@/lib/utils`) + theme tokens from `src/web/index.css`, no hard-coded colors, WCAG AA both themes.
 - MCP (`packages/mcp`): local fs only through `Workdir` (no `..`, symlink escape, silent overwrite).
 

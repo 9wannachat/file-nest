@@ -9,6 +9,7 @@ import { base64url, decryptString, encryptString, hashPassword, randomBytes, ran
 import { badRequest, HttpError } from "../lib/errors.ts";
 import { generateTotpSecret, otpauthUrl, verifyTotp } from "../lib/totp.ts";
 import { auditInsert } from "./audit.ts";
+import { revokeAllGrants } from "./oauth.ts";
 
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
@@ -301,6 +302,7 @@ export async function applyPasswordReset(db: Db, env: Env, token: string, passwo
     db.delete(sessions).where(eq(sessions.userId, info.reset.userId)),
     db.delete(mfaChallenges).where(eq(mfaChallenges.userId, info.reset.userId)),
     db.update(apiTokens).set({ revokedAt: now }).where(and(eq(apiTokens.userId, info.reset.userId), isNull(apiTokens.revokedAt))),
+    revokeAllGrants(db, info.reset.userId, now),
     auditInsert(db, now, info.reset.userId, "auth.password_reset", "user", info.reset.userId),
   ]);
   return { email: info.email };

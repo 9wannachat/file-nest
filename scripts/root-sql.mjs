@@ -121,6 +121,7 @@ export async function rootRecoverSql({ email, password, now, iterations = 100_00
       `DELETE FROM recovery_codes WHERE user_id = ${ROOT_ID};`,
       `UPDATE password_resets SET used_at = ${int(now)} WHERE user_id = ${ROOT_ID} AND used_at IS NULL;`,
       `UPDATE api_tokens SET revoked_at = ${int(now)} WHERE user_id = ${ROOT_ID} AND revoked_at IS NULL;`,
+      `UPDATE oauth_grants SET revoked_at = ${int(now)} WHERE user_id = ${ROOT_ID} AND revoked_at IS NULL;`,
       // A provider account linked earlier (possibly by an attacker) must not survive recovery.
       `DELETE FROM user_identities WHERE user_id = ${ROOT_ID};`,
       `DELETE FROM oauth_states WHERE link_user_id = ${ROOT_ID};`,
