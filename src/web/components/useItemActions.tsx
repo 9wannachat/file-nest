@@ -11,6 +11,7 @@ import { USAGE_CHANGED_EVENT } from "@/auth";
 import { ConfirmDialog, MoveDialog, NameDialog } from "./dialogs";
 import { PreviewViewer } from "./PreviewViewer";
 import { ShareDialog } from "./ShareDialog";
+import { startDownload } from "./SaveToPhotos";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 
@@ -19,15 +20,6 @@ export type ListMode = "drive" | "shared" | "trash" | "search";
 const path = (i: DriveItem) => (i.kind === "folder" ? `/api/folders/${i.id}` : `/api/files/${i.id}`);
 const BULK = "tap-target max-md:h-12 max-md:flex-col max-md:gap-0.5 max-md:px-3 max-md:text-xs";
 export const owned = (i: DriveItem) => i.kind === "folder" || i.isOwner;
-
-function download(file: FileItem) {
-  const a = document.createElement("a");
-  a.href = `/api/files/${file.id}/download`;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-}
 
 /** Run with at most `limit` requests in flight. */
 async function settleLimited<T>(items: T[], fn: (i: T) => Promise<unknown>, limit = 6): Promise<PromiseSettledResult<unknown>[]> {
@@ -151,7 +143,7 @@ export function useItemActions(
     const list: ItemAction[] = [];
     if (item.kind === "file") {
       list.push({ id: "preview", label: t("Preview"), icon: <Eye />, shortcut: t("Space"), onSelect: () => setPreview(item) });
-      list.push({ id: "download", label: t("Download"), icon: <Download />, onSelect: () => download(item) });
+      list.push({ id: "download", label: t("Download"), icon: <Download />, onSelect: () => startDownload(item) });
       if (owned(item)) list.push({ id: "share", label: t("Share"), icon: <Share2 />, onSelect: () => setShare(item) });
     }
     if (!owned(item)) list.push(...details(item));
@@ -296,7 +288,7 @@ export function useItemActions(
     open,
     preview: openPreview,
     share: setShare,
-    download,
+    download: startDownload,
     dropItems,
     selectedItems,
     dialogs,

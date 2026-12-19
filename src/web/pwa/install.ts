@@ -24,6 +24,14 @@ export function isStandalone(): boolean {
   );
 }
 
+/**
+ * Running from the iPhone/iPad Home Screen. There is no back button there, so navigating the app to a
+ * download leaves the user stuck on iOS's file viewer.
+ */
+export function isIosHomeScreenApp(): boolean {
+  return isStandalone() && installGuide() === "ios";
+}
+
 /** Which manual instructions fit this browser (null = it cannot install apps, or it prompts by itself). */
 export function installGuide(ua = navigator.userAgent, touchPoints = navigator.maxTouchPoints): InstallGuide | null {
   const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1);

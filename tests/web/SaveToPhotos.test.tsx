@@ -2,8 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileItem } from "@shared/types";
-import { SAVE_TO_PHOTOS_MAX_BYTES, SaveToPhotosButton } from "@/components/SaveToPhotos";
+import { DownloadButton, SAVE_TO_PHOTOS_MAX_BYTES, SaveToPhotosButton, startDownload } from "@/components/SaveToPhotos";
 import { PreviewViewer } from "@/components/PreviewViewer";
+
+const homeScreen = vi.hoisted(() => ({ on: false }));
+vi.mock("@/pwa/install", () => ({ isIosHomeScreenApp: () => homeScreen.on }));
 
 const file = (o: Partial<FileItem> = {}): FileItem => ({
   id: "x1",
@@ -30,6 +33,7 @@ function stubShare(share = vi.fn(async (_d: ShareData) => {})) {
 }
 
 afterEach(() => {
+  homeScreen.on = false;
   vi.unstubAllGlobals();
   // jsdom has neither; remove what the test added.
   delete (navigator as { canShare?: unknown }).canShare;
@@ -92,5 +96,47 @@ describe("SaveToPhotosButton", () => {
     render(<PreviewViewer file={file()} onClose={() => {}} />);
     expect(screen.getByRole("button", { name: "Save to Photos" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download" })).toBeInTheDocument();
+  });
+});
+
+describe("downloads in the iPhone Home Screen app", () => {
+  it("send media through the share sheet instead of leaving the app, with no duplicate Save to Photos button", async () => {
+    homeScreen.on = true;
+    const share = stubShare();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("abc")));
+    const user = userEvent.setup();
+    render(<PreviewViewer file={file()} onClose={() => {}} />);
+    expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save to Photos" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    await user.click(await screen.findByRole("button", { name: "Tap to save" }));
+    expect(share).toHaveBeenCalledOnce();
+  });
+
+  it("open other files in a Safari sheet the user can close", () => {
+    homeScreen.on = true;
+    stubShare();
+    render(<DownloadButton file={file({ name: "a.zip", contentType: "application/zip" })} />);
+    const link = screen.getByRole("link", { name: "Download" });
+    expect(link).toHaveAttribute("href", "/api/files/x1/download");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("menu downloads open a new window there, and stay in the same window elsewhere", () => {
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    startDownload(file());
+    expect(open).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalledOnce();
+    homeScreen.on = true;
+    startDownload(file());
+    expect(open).toHaveBeenCalledWith("/api/files/x1/download", "_blank", "noopener");
+    click.mockRestore();
+  });
+
+  it("keep a plain same-window link in the browser", () => {
+    render(<DownloadButton file={file()} />);
+    expect(screen.getByRole("link", { name: "Download" })).not.toHaveAttribute("target");
   });
 });
