@@ -1,10 +1,10 @@
-import { Download, FileQuestion, Share2, TriangleAlert, WifiOff, X } from "lucide-react";
+import { FileQuestion, Share2, TriangleAlert, WifiOff, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { FileItem } from "@shared/types";
 import { fileIcon } from "@/components/FileIcon";
 import { Spinner } from "@/components/states";
 import { useSwipeDown } from "@/components/SwipeHandle";
-import { SaveToPhotosButton } from "@/components/SaveToPhotos";
+import { DownloadButton, SaveToPhotosButton } from "@/components/SaveToPhotos";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useOnline } from "@/lib/hooks";
@@ -129,11 +129,7 @@ export function PreviewViewer({ file, onClose, onShare }: { file: FileItem | nul
                 </Button>
               ) : null}
               <SaveToPhotosButton key={file.id} file={file} />
-              <Button asChild variant="ghost" size="icon" className="tap-target">
-                <a href={`/api/files/${file.id}/download`} aria-label={t("Download")}>
-                  <Download />
-                </a>
-              </Button>
+              <DownloadButton key={`dl-${file.id}`} file={file} />
               <DialogClose asChild>
                 <Button variant="ghost" size="icon" className="tap-target" aria-label={t("Close")}>
                   <X />

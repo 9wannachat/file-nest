@@ -413,6 +413,8 @@ export const th = {
   "Save settings": "บันทึกการตั้งค่า",
   "Save to Photos": "บันทึกลงรูปภาพ",
   "Tap to save to Photos": "แตะเพื่อบันทึกลงรูปภาพ",
+  "Tap to save": "แตะเพื่อบันทึก",
+  "Ready. Tap again to save.": "พร้อมแล้ว แตะอีกครั้งเพื่อบันทึก",
   "Preparing…": "กำลังเตรียม…",
   "Couldn’t get the file. Try again.": "โหลดไฟล์ไม่สำเร็จ ลองอีกครั้ง",
   "Couldn’t open the share sheet. Tap again.": "เปิดเมนูแชร์ไม่สำเร็จ แตะอีกครั้ง",
