@@ -2,6 +2,7 @@ import { Download, Eye, Info, Share2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { DriveItem, FileItem } from "@shared/types";
 import { fileCategory, ItemIcon, type FileCategory } from "@/components/FileIcon";
+import { SaveToPhotosButton } from "@/components/SaveToPhotos";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-mobile";
@@ -68,6 +69,7 @@ function Body({ items, trash, onPreview, onShare, onDownload }: { items: DriveIt
           <Button size="sm" variant="outline" className="tap-target" onClick={() => onDownload?.(item)}>
             <Download /> {t("Download")}
           </Button>
+          <SaveToPhotosButton key={item.id} file={item} label />
           {item.isOwner ? (
             <Button size="sm" variant="outline" className="tap-target" onClick={() => onShare?.(item)}>
               <Share2 /> {t("Share")}
